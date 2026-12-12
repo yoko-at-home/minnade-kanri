@@ -1,22 +1,16 @@
 export type Role = "resident" | "admin";
 
-/** 普通預金か当座預金か。未入力は空文字。 */
-export type AccountType = "" | "ordinary" | "checking";
-
-/** 部屋と名前、振込先。役割（管理者かどうか）は別に保存する。 */
+/** 部屋と名前。役割（管理者かどうか）は別に保存する。口座情報はアプリでは管理しない。 */
 export type MemberProfile = {
   id: string;
   room: string;
   name: string;
-  /** 管理画面を開ける人。住人の追加では付かない。 */
+  /** 役割の変更と住人の削除ができる人。住人の追加では付かない。 */
   systemAdmin: boolean;
+  /** システム管理代理人。システム管理者と同じ権限を持つのは1名だけ。 */
+  deputySystemAdmin: boolean;
   /** 管理会社の担当。CSVのダウンロードだけができ、担当には入らない。 */
   office: boolean;
-  bankName: string;
-  branchName: string;
-  accountType: AccountType;
-  accountNumber: string;
-  accountHolder: string;
 };
 
 export type Member = MemberProfile & {
@@ -36,10 +30,13 @@ export type ShiftSlot = {
   seekingReplacement: boolean;
 };
 
+/** 1日1枠が基本。台風の翌日など必要な日は、誰でも2枠（複数名体制）にできる。 */
 export type ShiftRecord = {
   capacity: 1 | 2;
   note: string;
   handover: string;
+  /** 午後の立会いあり。その日の担当者に＋5,000円。清掃は簡略化する。 */
+  afternoonAttendance: boolean;
   slots: ShiftSlot[];
 };
 
@@ -48,26 +45,26 @@ export type ShiftDay = ShiftRecord & {
   garbageType: GarbageType;
 };
 
-/** この年月から、管理者手当をもらう人。月の途中の変更は、翌月の項として足す。 */
-export type AllowanceTerm = {
+/** 月替わりの曜日担当。ある月の火〜土の各曜日に担当者を1人決める。 */
+export type WeekdayAssignment = {
   year: number;
   month: number;
-  memberIds: string[];
+  /** 2=火曜 … 6=土曜 */
+  weekday: 2 | 3 | 4 | 5 | 6;
+  memberId: string;
 };
 
-/** 報酬確定の時点の、部屋ごとの金額と振込先。 */
+/** 報酬確定の時点の、部屋ごとの金額。 */
 export type ConfirmedRewardRow = {
   memberId: string;
   room: string;
   name: string;
   count: number;
-  adminAllowance: number;
+  /** 午後の立会いがあった回数。 */
+  afternoonCount: number;
+  /** 午後の立会いの加算（＋5,000円×回数）。 */
+  afternoonBonus: number;
   pay: number;
-  bankName: string;
-  branchName: string;
-  accountType: AccountType;
-  accountNumber: string;
-  accountHolder: string;
   adminAtConfirm: boolean;
 };
 
@@ -92,8 +89,8 @@ export type StoredState = {
   roster: MemberProfile[];
   /** メンバーIDごとの役割。無い人は住人として扱う。 */
   roles: Record<string, Role>;
-  /** 管理者手当の対象。未保存のときは、今の管理者を最初からとして扱う。 */
-  allowanceSchedule: AllowanceTerm[];
+  /** 月ごとの曜日担当。未保存のときは、まだ決まっていない。 */
+  weekdayAssignments: WeekdayAssignment[];
   /** 報酬を確定した月。未保存のときは、まだ確定していない。 */
   confirmedMonths: ConfirmedMonth[];
   shifts: Record<string, ShiftRecord>;

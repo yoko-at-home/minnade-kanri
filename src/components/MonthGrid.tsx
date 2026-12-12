@@ -73,16 +73,14 @@ export function MonthGrid({
             );
           const vacancy = !off && day.slots.some((slot) => !slot.assigneeId);
           const fullyOpen = vacancy && names.length === 0;
-          const recruitingTwo = !summary && vacancy && day.capacity === 2;
-          const oneLeft = recruitingTwo && names.length > 0;
-          const pink = !summary && (fullyOpen || oneLeft);
+          const pink = !summary && fullyOpen;
           const yellow = summary && mine;
           const muted = summary && fullyOpen;
           const label = `${date.getMonth() + 1}月${date.getDate()}日 ${garbage}${
             names.length > 0 ? ` ${names.join("、")}` : ""
           }${mine ? " あなたの担当" : ""}${
-            muted || (!summary && vacancy && !oneLeft && !recruitingTwo) ? " 空き枠" : ""
-          }${oneLeft ? " あと1人" : recruitingTwo ? " 2人募集" : ""}`;
+            muted || (!summary && vacancy) ? " 空き枠" : ""
+          }${day.afternoonAttendance ? " 午後の立会いあり" : ""}`;
           const className = `flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 ${
             off
               ? "bg-stone-100 text-stone-400"
@@ -111,11 +109,6 @@ export function MonthGrid({
                     }`}
                   />
                 )}
-                {recruitingTwo && !oneLeft ? (
-                  <span className="text-[11px] leading-none font-bold text-[#c45b7a]">
-                    2人
-                  </span>
-                ) : null}
               </span>
               {names.map((name) => (
                 <span
@@ -125,8 +118,8 @@ export function MonthGrid({
                   {name}
                 </span>
               ))}
-              {oneLeft ? (
-                <span className="text-[11px] leading-tight font-bold">あと1人</span>
+              {day.afternoonAttendance ? (
+                <span className="text-[11px] leading-tight font-bold text-[#4a6890]">立会い</span>
               ) : null}
             </>
           );

@@ -1,8 +1,9 @@
 import type { GarbageType, ShiftRecord, ShiftSlot } from "@/lib/types";
 
-export const BASE_REWARD = 5000;
-/** 管理者ひとりへ、月ごとに上乗せする。 */
-export const ADMIN_ALLOWANCE = 5000;
+/** 担当1回あたりの報酬。全員同じ金額（issue #1）。 */
+export const BASE_REWARD = 6000;
+/** 午後の立会いがあった日の担当者への加算。 */
+export const AFTERNOON_ATTENDANCE_BONUS = 5000;
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -123,6 +124,7 @@ export function defaultRecord(): ShiftRecord {
     capacity: 1,
     note: "",
     handover: "",
+    afternoonAttendance: false,
     slots: [emptySlot()],
   };
 }
@@ -143,12 +145,18 @@ export function normalizeRecord(record: ShiftRecord): ShiftRecord {
     capacity,
     note: record.note?.trim() ?? "",
     handover: record.handover?.trim() ?? "",
+    afternoonAttendance: Boolean(record.afternoonAttendance),
     slots,
   };
 }
 
 export function rewardOf(): number {
   return BASE_REWARD;
+}
+
+/** その日の担当者への報酬。午後の立会いがある日は＋5,000円。 */
+export function dayPay(record: Pick<ShiftRecord, "afternoonAttendance">): number {
+  return BASE_REWARD + (record.afternoonAttendance ? AFTERNOON_ATTENDANCE_BONUS : 0);
 }
 
 export function formatYen(amount: number): string {

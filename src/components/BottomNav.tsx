@@ -3,23 +3,21 @@
 import { CalendarDays, Shield, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useApp } from "@/context/AppContext";
 
+/** 「管理」はログイン中の全員に表示する。 */
 const items = [
   { href: "/", label: "カレンダー", icon: CalendarDays },
   { href: "/summary", label: "報酬集計", icon: Wallet },
-  { href: "/manage", label: "管理", icon: Shield, systemAdminOnly: true },
+  { href: "/manage", label: "管理", icon: Shield },
 ];
 
 export function BottomNav() {
   const pathname = usePathname();
-  const { currentUser } = useApp();
-  const visible = items.filter((item) => !item.systemAdminOnly || currentUser?.systemAdmin);
 
   return (
     <nav className="sticky bottom-0 z-20 border-t border-[#efe3d4] bg-white pb-[env(safe-area-inset-bottom)]">
-      <ul className={visible.length > 2 ? "grid grid-cols-3" : "grid grid-cols-2"}>
-        {visible.map((item) => {
+      <ul className="grid grid-cols-3">
+        {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
           return (

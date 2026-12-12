@@ -12,12 +12,9 @@ import {
 import { buildConfirmedMonth, findConfirmedMonth, monthHasEnded } from "@/lib/confirmed";
 import {
   ADMIN_LIMIT,
-  allowanceIdsForMonth,
-  dropAllowanceMember,
   membersFrom,
   PASSPHRASE,
   profileError,
-  scheduleAllowanceFromNextMonth,
   type MemberEdits,
 } from "@/lib/members";
 import { localShiftStore } from "@/lib/persistence";
@@ -46,13 +43,19 @@ import {
 } from "@/lib/store";
 import type {
   ActionResult,
-  AllowanceTerm,
   ConfirmedMonth,
   Member,
   Role,
   ShiftDay,
   ShiftRecord,
+  WeekdayAssignment,
 } from "@/lib/types";
+import {
+  applyWeekdayAssignments,
+  copyAssignmentsToMonth,
+  WORK_WEEKDAYS,
+  type WorkWeekday,
+} from "@/lib/weekdayAssignments";
 
 type ViewMonth = { year: number; month: number };
 
@@ -67,10 +70,12 @@ type AppContextValue = {
   currentUser: Member | null;
   members: Member[];
   setMemberRole: (memberId: string, role: Role) => ActionResult;
+  /** システム管理代理人を1名指定する。nullで外す。システム管理者だけが使える。 */
+  setDeputy: (memberId: string | null) => ActionResult;
   addMember: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
-  allowanceSchedule: AllowanceTerm[];
+  weekdayAssignments: WeekdayAssignment[];
   confirmedMonths: ConfirmedMonth[];
   confirmMonth: (year: number, month: number) => ActionResult;
   isMonthConfirmed: (year: number, month: number) => boolean;
@@ -89,7 +94,15 @@ type AppContextValue = {
   toggleReplacement: (dateKey: string, slotIndex: number) => ActionResult;
   setHandover: (dateKey: string, text: string) => ActionResult;
   setNote: (dateKey: string, text: string) => ActionResult;
+  setAfternoonAttendance: (dateKey: string, value: boolean) => ActionResult;
+  /** 募集人数を1名と2名で切り替える。全員（管理者かどうかを問わない）が使える。 */
   setCapacity: (dateKey: string, capacity: 1 | 2) => ActionResult;
+  setWeekdayAssignments: (
+    year: number,
+    month: number,
+    assignments: { weekday: WorkWeekday; memberId: string | null }[],
+  ) => ActionResult;
+  copyWeekdayAssignments: (year: number, month: number) => ActionResult;
   assign: (
     dateKey: string,
     slotIndex: number,
@@ -140,7 +153,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const stored = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   const clock = useSyncExternalStore(subscribeClock, getClockSnapshot, getServerClock);
   const ready = !isServerSnapshot(stored) && !isServerClock(clock);
-  const { currentUserId, roster, roles, shifts, allowanceSchedule, confirmedMonths } = stored;
+  const { currentUserId, roster, roles, shifts, weekdayAssignments, confirmedMonths } = stored;
   const [pickedMonth, setPickedMonth] = useState<ViewMonth | null>(null);
   const view = useMemo<ViewMonth>(
     () => pickedMonth ?? { year: clock.year, month: clock.month },
@@ -182,6 +195,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const currentUser = members.find((member) => member.id === currentUserId) ?? null;
     const memberById = (id: string | null | undefined) =>
       members.find((member) => member.id === id);
+    /** システム管理者と、その代理人だけが持つ権限。 */
+    const hasSystemPower = (member: Member | null | undefined) =>
+      Boolean(member?.systemAdmin || member?.deputySystemAdmin);
 
     const requireWorkDay = (dateKey: string): ActionResult | null => {
       if (garbageTypeOf(parseDateKey(dateKey)) === "off") {
@@ -201,11 +217,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       currentUser,
       members,
-      allowanceSchedule,
+      weekdayAssignments,
       confirmedMonths,
       confirmMonth(year, month) {
-        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
-          return { ok: false, reason: "報酬を確定できるのは管理者です。" };
+        // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "報酬を確定できるのはシステム管理者です。" };
         }
         if (!monthHasEnded(year, month, clock.year, clock.month)) {
           return { ok: false, reason: "この月が終わってから確定できます。" };
@@ -220,7 +237,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           clock.dateKey,
           days,
           members.filter((member) => !member.office),
-          allowanceIdsForMonth(allowanceSchedule, year, month),
         );
         updateStore((current) => ({
           ...current,
@@ -235,8 +251,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return Boolean(findConfirmedMonth(confirmedMonths, year, month));
       },
       setMemberRole(memberId, role) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "役割を変えられるのはシステム管理者です。" };
+        if (!hasSystemPower(currentUser)) {
+          return { ok: false, reason: "役割を変えられるのはシステム管理者と代理人です。" };
         }
         const target = memberById(memberId);
         if (!target) {
@@ -257,32 +273,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             };
           }
         }
-        updateStore((current) => {
-          const nextRoles = { ...current.roles, [memberId]: role };
-          const nextAdminIds = current.roster
-            .filter((entry) => nextRoles[entry.id] === "admin")
-            .map((entry) => entry.id);
-          return {
-            ...current,
-            roles: nextRoles,
-            allowanceSchedule: scheduleAllowanceFromNextMonth(
-              current.allowanceSchedule,
-              clock.year,
-              clock.month,
-              nextAdminIds,
-            ),
-          };
-        });
+        updateStore((current) => ({
+          ...current,
+          roles: { ...current.roles, [memberId]: role },
+        }));
         return success;
       },
       addMember(room, name) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を追加できるのはシステム管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
-        const reason = profileError(
-          { room, name, bankName: "", branchName: "", accountType: "", accountNumber: "", accountHolder: "" },
-          roster,
-        );
+        const reason = profileError({ room, name }, roster);
         if (reason) return { ok: false, reason };
         const id = `member-${crypto.randomUUID()}`;
         updateStore((current) => ({
@@ -294,12 +295,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               room: room.trim(),
               name: name.trim(),
               systemAdmin: false,
+              deputySystemAdmin: false,
               office: false,
-              bankName: "",
-              branchName: "",
-              accountType: "",
-              accountNumber: "",
-              accountHolder: "",
             },
           ],
           roles: { ...current.roles, [id]: "resident" },
@@ -307,15 +304,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       updateMember(memberId, edits) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を編集できるのはシステム管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
         if (!memberById(memberId)) {
           return { ok: false, reason: "メンバーが見つかりません。" };
         }
         const reason = profileError(edits, roster, memberId);
         if (reason) return { ok: false, reason };
-        const accountNumber = edits.accountNumber.replace(/[\s-]/g, "");
         updateStore((current) => ({
           ...current,
           roster: current.roster.map((entry) =>
@@ -324,24 +320,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   ...entry,
                   room: edits.room.trim(),
                   name: edits.name.trim(),
-                  bankName: edits.bankName.trim(),
-                  branchName: edits.branchName.trim(),
-                  accountType: edits.accountType,
-                  accountNumber,
-                  accountHolder: edits.accountHolder.trim(),
                 }
               : entry,
           ),
         }));
         return success;
       },
-      removeMember(memberId) {
+      setDeputy(memberId) {
         if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を削除できるのはシステム管理者です。" };
+          return { ok: false, reason: "システム管理代理人を決められるのはシステム管理者です。" };
+        }
+        if (memberId) {
+          const target = memberById(memberId);
+          if (!target) return { ok: false, reason: "メンバーが見つかりません。" };
+          if (target.office) {
+            return { ok: false, reason: "管理会社の担当は、代理人にはできません。" };
+          }
+          if (target.systemAdmin) {
+            return { ok: false, reason: "システム管理者は、すでに管理者です。" };
+          }
+        }
+        updateStore((current) => ({
+          ...current,
+          roster: current.roster.map((entry) => ({
+            ...entry,
+            deputySystemAdmin: entry.id === memberId,
+          })),
+        }));
+        return success;
+      },
+      removeMember(memberId) {
+        if (!hasSystemPower(currentUser)) {
+          return { ok: false, reason: "住人を削除できるのはシステム管理者と代理人です。" };
         }
         const member = memberById(memberId);
         if (!member) return { ok: false, reason: "メンバーが見つかりません。" };
         if (member.systemAdmin) return { ok: false, reason: "システム管理者は削除できません。" };
+        if (member.deputySystemAdmin && !currentUser?.systemAdmin) {
+          return { ok: false, reason: "システム管理代理人は、システム管理者だけが削除できます。" };
+        }
         if (member.office) return { ok: false, reason: "管理会社の担当は削除できません。" };
         updateStore((current) => {
           const roles = { ...current.roles };
@@ -350,7 +367,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...current,
             roster: current.roster.filter((entry) => entry.id !== memberId),
             roles,
-            allowanceSchedule: dropAllowanceMember(current.allowanceSchedule, memberId),
+            weekdayAssignments: current.weekdayAssignments.filter(
+              (item) => item.memberId !== memberId,
+            ),
             shifts: dropAssignees(
               current.shifts,
               (id) => id === memberId,
@@ -478,17 +497,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         replaceShift(dateKey, (record) => ({ ...record, note: text.trim() }));
         return success;
       },
-      setCapacity(dateKey, capacity) {
+      setAfternoonAttendance(dateKey, value) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
         if (currentUser?.role !== "admin") {
-          return { ok: false, reason: "人数を変えられるのは管理者です。" };
+          return { ok: false, reason: "立会いを付けられるのは管理者です。" };
+        }
+        replaceShift(dateKey, (record) => ({
+          ...record,
+          afternoonAttendance: value,
+        }));
+        return success;
+      },
+      setCapacity(dateKey, capacity) {
+        const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
+        if (blocked) return blocked;
+        if (!currentUser) return { ok: false, reason: "先に本人を選んでください。" };
+        if (currentUser.office) {
+          return { ok: false, reason: "管理会社の担当は、人数を変えられません。" };
         }
         const day = dayFrom(dateKey, shifts);
         if (capacity === 1 && day.slots[1]?.assigneeId) {
           return {
             ok: false,
-            reason: "2枠目に担当者がいるため、1名には戻せません。先に空き枠にしてください。",
+            reason: "2枠目に担当者がいるため、1名には戻せません。先に2枠目を空き枠にしてください。",
           };
         }
         replaceShift(dateKey, (record) => {
@@ -506,6 +538,70 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...record,
             capacity: 1,
             slots: [record.slots[0] ?? { assigneeId: null, seekingReplacement: false }],
+          };
+        });
+        return success;
+      },
+      setWeekdayAssignments(year, month, assignments) {
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
+        }
+        if (findConfirmedMonth(confirmedMonths, year, month)) {
+          return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
+        }
+        const nextAssignments: WeekdayAssignment[] = [];
+        for (const item of assignments) {
+          if (!WORK_WEEKDAYS.includes(item.weekday)) continue;
+          if (!item.memberId) continue;
+          const target = memberById(item.memberId);
+          if (!target || target.office) continue;
+          nextAssignments.push({
+            year,
+            month,
+            weekday: item.weekday,
+            memberId: item.memberId,
+          });
+        }
+        updateStore((current) => {
+          const kept = current.weekdayAssignments.filter(
+            (item) => item.year !== year || item.month !== month,
+          );
+          const merged = [...kept, ...nextAssignments];
+          return {
+            ...current,
+            weekdayAssignments: merged,
+            shifts: applyWeekdayAssignments(current.shifts, merged, year, month),
+          };
+        });
+        return success;
+      },
+      copyWeekdayAssignments(year, month) {
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
+        }
+        if (findConfirmedMonth(confirmedMonths, year, month)) {
+          return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
+        }
+        const previous = addMonths(year, month, -1);
+        const copied = copyAssignmentsToMonth(
+          weekdayAssignments,
+          previous.year,
+          previous.month,
+          year,
+          month,
+        );
+        if (copied.length === 0) {
+          return { ok: false, reason: "前の月の曜日担当がありません。" };
+        }
+        updateStore((current) => {
+          const kept = current.weekdayAssignments.filter(
+            (item) => item.year !== year || item.month !== month,
+          );
+          const merged = [...kept, ...copied];
+          return {
+            ...current,
+            weekdayAssignments: merged,
+            shifts: applyWeekdayAssignments(current.shifts, merged, year, month),
           };
         });
         return success;
@@ -537,7 +633,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     };
   }, [
-    allowanceSchedule,
+    weekdayAssignments,
     confirmedMonths,
     clock.dateKey,
     clock.month,

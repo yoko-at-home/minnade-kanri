@@ -48,15 +48,11 @@ function seedCurrentMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
     ...defaultRecord(),
     slots: [{ assigneeId: "matsuura", seekingReplacement: true }],
   });
-  put(shifts, nthWeekday(days, 3, 2), {
-    capacity: 2,
-    note: "台風翌日のため、外回りを2名でお願いします",
-    handover: "",
-    slots: [
-      { assigneeId: "funamoto", seekingReplacement: false },
-      { assigneeId: null, seekingReplacement: false },
-    ],
-  });
+  put(
+    shifts,
+    nthWeekday(days, 3, 2),
+    assigned("funamoto", { note: "台風翌日のため、外回りが大変です" }),
+  );
 }
 
 function seedNextMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
@@ -66,15 +62,11 @@ function seedNextMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
     ...defaultRecord(),
     note: "植栽の伐採立ち会い（午前）",
   });
-  put(shifts, nthWeekday(days, 6, 1), {
-    capacity: 2,
-    note: "大掃除のため2名募集",
-    handover: "",
-    slots: [
-      { assigneeId: "iwasaki", seekingReplacement: false },
-      { assigneeId: null, seekingReplacement: false },
-    ],
-  });
+  put(
+    shifts,
+    nthWeekday(days, 6, 1),
+    assigned("iwasaki", { note: "大掃除のため、念入りに掃除をお願いします" }),
+  );
 }
 
 /** 今月と来月だけ、意見聴取デモ用の予約・備考を入れる。 */

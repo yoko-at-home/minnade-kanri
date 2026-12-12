@@ -10,9 +10,17 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { accountHint, allowanceIdsForMonth, displayName } from "@/lib/members";
+import { displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
-import { summarizeMonth, summaryCsv, summaryCsvFilename, type MonthSummary } from "@/lib/summary";
+import {
+  summarizeMonth,
+  summaryCsv,
+  summaryCsvFilename,
+  welfarePool,
+  WELFARE_POOL_MIN_COUNT,
+  WELFARE_POOL_PER_PERSON,
+  type MonthSummary,
+} from "@/lib/summary";
 import type { Member } from "@/lib/types";
 
 export function SummaryView() {
@@ -23,7 +31,6 @@ export function SummaryView() {
     today,
     todayKey,
     shiftsForMonth,
-    allowanceSchedule,
     confirmedMonths,
     confirmMonth,
   } = useApp();
@@ -33,11 +40,21 @@ export function SummaryView() {
     monthDays,
     currentUser?.id ?? null,
     members.filter((member) => !member.office),
-    allowanceIdsForMonth(allowanceSchedule, view.year, view.month),
   );
+  // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
+  const yearSummaries = Array.from({ length: 12 }, (_, monthIndex) =>
+    summarizeMonth(
+      shiftsForMonth(view.year, monthIndex),
+      null,
+      members.filter((member) => !member.office),
+    ),
+  );
+  const pool = welfarePool(yearSummaries, members);
   const summary = confirmed ? summaryFromConfirmed(confirmed) : liveSummary;
   const office = Boolean(currentUser?.office);
   const seesEveryone = currentUser?.role === "admin" || Boolean(currentUser?.systemAdmin);
+  // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
+  const canConfirm = Boolean(currentUser?.systemAdmin);
   const canExportAll = seesEveryone || office;
   const payees = (confirmed ? membersFromConfirmed(confirmed) : members).filter(
     (member) => !member.office,
@@ -56,9 +73,7 @@ export function SummaryView() {
       <p className="text-base leading-relaxed text-stone-700">
         {office
           ? "この月の報酬をCSVで保存できます。担当の変更はできません。"
-          : seesEveryone
-            ? "担当1回につき5,000円です。管理者には、ひとり毎月5,000円の管理者手当が上乗せされます。"
-            : "担当1回につき5,000円です。"}
+          : "担当1回につき6,000円です。全員同じ金額で、午後の立会いがある日は＋5,000円です。"}
       </p>
       <button
         type="button"
@@ -79,12 +94,12 @@ export function SummaryView() {
       </button>
       <p className="text-base leading-relaxed text-stone-700">
         {office
-          ? "管理会社は、全員の振込先が入ったファイルを保存します。"
+          ? "管理会社は、全員の報酬が入ったファイルを保存します。"
           : seesEveryone
-            ? "管理者とシステム管理者は、全員の振込先が入ったファイルを保存します。"
-            : "住人は、自分の行だけを保存します。ほかの人の振込先は入りません。"}
+            ? "管理者とシステム管理者は、全員の報酬が入ったファイルを保存します。"
+            : "住人は、自分の行だけを保存します。"}
       </p>
-      {office ? null : seesEveryone ? (
+      {office ? null : canConfirm ? (
         <ConfirmReward
           key={`${view.year}-${view.month}`}
           ended={monthEnded}
@@ -126,11 +141,11 @@ export function SummaryView() {
         {listed.map((member) => {
           const row = summary.members.find((item) => item.memberId === member.id) ?? {
             count: 0,
-            adminAllowance: 0,
+            afternoonCount: 0,
+            afternoonBonus: 0,
             pay: 0,
           };
           const isMe = member.id === currentUser?.id;
-          const hint = accountHint(member);
           return (
             <article
               key={member.id}
@@ -144,25 +159,50 @@ export function SummaryView() {
                   {member.role === "admin" ? "（管理者）" : ""}
                   {seesEveryone && isMe ? "（あなた）" : ""}
                 </h3>
-                {hint ? (
-                  <p className="min-w-0 text-right text-sm text-stone-400">{hint}</p>
-                ) : null}
               </div>
               <p className="mt-1 text-base text-stone-800">担当 {row.count}回</p>
-              {member.role === "admin" && row.adminAllowance === 0 ? (
-                <p className="mt-1 text-base text-stone-800">管理者手当は翌月から付きます。</p>
-              ) : null}
-              {row.adminAllowance > 0 ? (
-                <p className="mt-1 text-lg font-bold leading-relaxed text-[#4a6890]">
-                  {`${formatYen(row.pay - row.adminAllowance)} + ${formatYen(row.adminAllowance)} (管理者手当) `}
+              {row.afternoonCount > 0 ? (
+                <p className="mt-1 text-base text-stone-800">
+                  午後の立会い {row.afternoonCount}回（＋{formatYen(row.afternoonBonus)}）
                 </p>
-              ) : (
-                <p className="mt-1 text-lg font-bold text-[#4a6890]">{formatYen(row.pay)}</p>
-              )}
+              ) : null}
+              <p className="mt-1 text-lg font-bold text-[#4a6890]">{formatYen(row.pay)}</p>
             </article>
           );
         })}
       </section>
+      )}
+
+      {office ? null : (
+        <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
+          <h2 className="text-xl font-bold text-stone-950">
+            福利厚生プール（{view.year}年）
+          </h2>
+          <p className="text-base leading-relaxed text-stone-700">
+            年に{WELFARE_POOL_MIN_COUNT}回以上担当した人に、1人あたり
+            {formatYen(WELFARE_POOL_PER_PERSON)}を計上します。使い道は、その時のメンバーで自由に決めます。
+          </p>
+          {pool.eligible.length === 0 ? (
+            <p className="text-base leading-relaxed text-stone-700">
+              まだ{WELFARE_POOL_MIN_COUNT}回以上担当した人はいません。
+            </p>
+          ) : (
+            <>
+              <p className="text-lg font-bold text-[#4a6890]">
+                プール合計 {formatYen(pool.poolTotal)}
+              </p>
+              {pool.eligible.map((item) => {
+                const member = payees.find((entry) => entry.id === item.memberId);
+                if (!member) return null;
+                return (
+                  <p key={item.memberId} className="text-base text-stone-800">
+                    {displayName(member)}：{item.count}回
+                  </p>
+                );
+              })}
+            </>
+          )}
+        </section>
       )}
 
       <section className="flex flex-col gap-2">
