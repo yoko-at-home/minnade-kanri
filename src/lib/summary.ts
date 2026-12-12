@@ -194,7 +194,7 @@ export function summaryCsv(
 export function summaryCsvFilename(year: number, month: number, room?: string): string {
   const monthNumber = String(month + 1).padStart(2, "0");
   const scope = room ? `-${room}` : "";
-  return `報酬集計-${year}-${monthNumber}${scope}.csv`;
+  return `集計-${year}-${monthNumber}${scope}.csv`;
 }
 
 export { rewardOf };

@@ -31,7 +31,13 @@ export const localShiftStore: ShiftStore = {
     }
   },
   save(state) {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+      // 容量を超えたとき（領収書の写真を入れすぎたときなど）は、画面を落とさず警告だけにする。
+      // 申請時の容量チェックが先に防ぐのが本筋で、ここは最後の砦。
+      console.warn("保存できませんでした。容量を超えている可能性があります。", error);
+    }
   },
   clear() {
     window.localStorage.removeItem(STORAGE_KEY);

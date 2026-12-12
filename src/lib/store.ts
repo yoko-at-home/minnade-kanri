@@ -1,4 +1,5 @@
 import { normalizeConfirmedMonths } from "@/lib/confirmed";
+import { normalizeExpenses, normalizeMonthlyApprovers } from "@/lib/expenses";
 import {
   DEFAULT_ROLES,
   DEFAULT_ROSTER,
@@ -52,6 +53,8 @@ const SERVER_SNAPSHOT: StoredState = {
   weekdayAssignments: [],
   confirmedMonths: [],
   shifts: {},
+  expenses: [],
+  monthlyApprovers: [],
 };
 
 let memory: StoredState | null = null;
@@ -69,7 +72,9 @@ function ensure(): StoredState {
   if (
     memory?.roster &&
     Array.isArray(memory.weekdayAssignments) &&
-    Array.isArray(memory.confirmedMonths)
+    Array.isArray(memory.confirmedMonths) &&
+    Array.isArray(memory.expenses) &&
+    Array.isArray(memory.monthlyApprovers)
   ) {
     return memory;
   }
@@ -78,6 +83,8 @@ function ensure(): StoredState {
       ...memory,
       weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments),
       confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
+      expenses: normalizeExpenses(memory.expenses),
+      monthlyApprovers: normalizeMonthlyApprovers(memory.monthlyApprovers),
     };
     return memory;
   }
@@ -93,6 +100,8 @@ function ensure(): StoredState {
       weekdayAssignments: normalizeWeekdayAssignments(saved.weekdayAssignments),
       confirmedMonths: normalizeConfirmedMonths(saved.confirmedMonths),
       shifts: normalizeMap(saved.shifts),
+      expenses: normalizeExpenses(saved.expenses),
+      monthlyApprovers: normalizeMonthlyApprovers(saved.monthlyApprovers),
     };
   } else {
     const roster = DEFAULT_ROSTER.map((entry) => ({ ...entry }));
@@ -105,6 +114,8 @@ function ensure(): StoredState {
       weekdayAssignments: [],
       confirmedMonths: [],
       shifts: seedShifts(),
+      expenses: [],
+      monthlyApprovers: [],
     };
   }
   return memory;
