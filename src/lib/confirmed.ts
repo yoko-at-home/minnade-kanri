@@ -29,9 +29,8 @@ export function buildConfirmedMonth(
   confirmedOn: string,
   days: ShiftDay[],
   members: Member[],
-  allowanceIds: ReadonlySet<string>,
 ): ConfirmedMonth {
-  const summary = summarizeMonth(days, null, members, allowanceIds);
+  const summary = summarizeMonth(days, null, members);
   const rows = members.map((member) => {
     const row = summary.members.find((item) => item.memberId === member.id);
     return {
@@ -39,7 +38,8 @@ export function buildConfirmedMonth(
       room: member.room,
       name: member.name,
       count: row?.count ?? 0,
-      adminAllowance: row?.adminAllowance ?? 0,
+      afternoonCount: row?.afternoonCount ?? 0,
+      afternoonBonus: row?.afternoonBonus ?? 0,
       pay: row?.pay ?? 0,
       bankName: member.bankName,
       branchName: member.branchName,
@@ -74,7 +74,8 @@ export function summaryFromConfirmed(confirmed: ConfirmedMonth): MonthSummary {
     members: confirmed.rows.map((row) => ({
       memberId: row.memberId,
       count: row.count,
-      adminAllowance: row.adminAllowance,
+      afternoonCount: row.afternoonCount ?? 0,
+      afternoonBonus: row.afternoonBonus ?? 0,
       pay: row.pay,
     })),
     simulation: { extraPay: 0, extraCount: 0, swapCount: 0 },

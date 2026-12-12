@@ -12,12 +12,9 @@ import {
 import { buildConfirmedMonth, findConfirmedMonth, monthHasEnded } from "@/lib/confirmed";
 import {
   ADMIN_LIMIT,
-  allowanceIdsForMonth,
-  dropAllowanceMember,
   membersFrom,
   PASSPHRASE,
   profileError,
-  scheduleAllowanceFromNextMonth,
   type MemberEdits,
 } from "@/lib/members";
 import { localShiftStore } from "@/lib/persistence";
@@ -46,13 +43,19 @@ import {
 } from "@/lib/store";
 import type {
   ActionResult,
-  AllowanceTerm,
   ConfirmedMonth,
   Member,
   Role,
   ShiftDay,
   ShiftRecord,
+  WeekdayAssignment,
 } from "@/lib/types";
+import {
+  applyWeekdayAssignments,
+  copyAssignmentsToMonth,
+  WORK_WEEKDAYS,
+  type WorkWeekday,
+} from "@/lib/weekdayAssignments";
 
 type ViewMonth = { year: number; month: number };
 
@@ -70,7 +73,7 @@ type AppContextValue = {
   addMember: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
-  allowanceSchedule: AllowanceTerm[];
+  weekdayAssignments: WeekdayAssignment[];
   confirmedMonths: ConfirmedMonth[];
   confirmMonth: (year: number, month: number) => ActionResult;
   isMonthConfirmed: (year: number, month: number) => boolean;
@@ -89,7 +92,13 @@ type AppContextValue = {
   toggleReplacement: (dateKey: string, slotIndex: number) => ActionResult;
   setHandover: (dateKey: string, text: string) => ActionResult;
   setNote: (dateKey: string, text: string) => ActionResult;
-  setCapacity: (dateKey: string, capacity: 1 | 2) => ActionResult;
+  setAfternoonAttendance: (dateKey: string, value: boolean) => ActionResult;
+  setWeekdayAssignments: (
+    year: number,
+    month: number,
+    assignments: { weekday: WorkWeekday; memberId: string | null }[],
+  ) => ActionResult;
+  copyWeekdayAssignments: (year: number, month: number) => ActionResult;
   assign: (
     dateKey: string,
     slotIndex: number,
@@ -140,7 +149,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const stored = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   const clock = useSyncExternalStore(subscribeClock, getClockSnapshot, getServerClock);
   const ready = !isServerSnapshot(stored) && !isServerClock(clock);
-  const { currentUserId, roster, roles, shifts, allowanceSchedule, confirmedMonths } = stored;
+  const { currentUserId, roster, roles, shifts, weekdayAssignments, confirmedMonths } = stored;
   const [pickedMonth, setPickedMonth] = useState<ViewMonth | null>(null);
   const view = useMemo<ViewMonth>(
     () => pickedMonth ?? { year: clock.year, month: clock.month },
@@ -201,7 +210,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ready,
       currentUser,
       members,
-      allowanceSchedule,
+      weekdayAssignments,
       confirmedMonths,
       confirmMonth(year, month) {
         if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
@@ -220,7 +229,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           clock.dateKey,
           days,
           members.filter((member) => !member.office),
-          allowanceIdsForMonth(allowanceSchedule, year, month),
         );
         updateStore((current) => ({
           ...current,
@@ -257,22 +265,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             };
           }
         }
-        updateStore((current) => {
-          const nextRoles = { ...current.roles, [memberId]: role };
-          const nextAdminIds = current.roster
-            .filter((entry) => nextRoles[entry.id] === "admin")
-            .map((entry) => entry.id);
-          return {
-            ...current,
-            roles: nextRoles,
-            allowanceSchedule: scheduleAllowanceFromNextMonth(
-              current.allowanceSchedule,
-              clock.year,
-              clock.month,
-              nextAdminIds,
-            ),
-          };
-        });
+        updateStore((current) => ({
+          ...current,
+          roles: { ...current.roles, [memberId]: role },
+        }));
         return success;
       },
       addMember(room, name) {
@@ -350,7 +346,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...current,
             roster: current.roster.filter((entry) => entry.id !== memberId),
             roles,
-            allowanceSchedule: dropAllowanceMember(current.allowanceSchedule, memberId),
+            weekdayAssignments: current.weekdayAssignments.filter(
+              (item) => item.memberId !== memberId,
+            ),
             shifts: dropAssignees(
               current.shifts,
               (id) => id === memberId,
@@ -478,34 +476,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         replaceShift(dateKey, (record) => ({ ...record, note: text.trim() }));
         return success;
       },
-      setCapacity(dateKey, capacity) {
+      setAfternoonAttendance(dateKey, value) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
         if (currentUser?.role !== "admin") {
-          return { ok: false, reason: "人数を変えられるのは管理者です。" };
+          return { ok: false, reason: "立会いを付けられるのは管理者です。" };
         }
-        const day = dayFrom(dateKey, shifts);
-        if (capacity === 1 && day.slots[1]?.assigneeId) {
+        replaceShift(dateKey, (record) => ({
+          ...record,
+          afternoonAttendance: value,
+        }));
+        return success;
+      },
+      setWeekdayAssignments(year, month, assignments) {
+        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
+          return { ok: false, reason: "曜日担当を決められるのは管理者です。" };
+        }
+        if (findConfirmedMonth(confirmedMonths, year, month)) {
+          return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
+        }
+        const nextAssignments: WeekdayAssignment[] = [];
+        for (const item of assignments) {
+          if (!WORK_WEEKDAYS.includes(item.weekday)) continue;
+          if (!item.memberId) continue;
+          const target = memberById(item.memberId);
+          if (!target || target.office) continue;
+          nextAssignments.push({
+            year,
+            month,
+            weekday: item.weekday,
+            memberId: item.memberId,
+          });
+        }
+        updateStore((current) => {
+          const kept = current.weekdayAssignments.filter(
+            (item) => item.year !== year || item.month !== month,
+          );
+          const merged = [...kept, ...nextAssignments];
           return {
-            ok: false,
-            reason: "2枠目に担当者がいるため、1名には戻せません。先に空き枠にしてください。",
+            ...current,
+            weekdayAssignments: merged,
+            shifts: applyWeekdayAssignments(current.shifts, merged, year, month),
           };
+        });
+        return success;
+      },
+      copyWeekdayAssignments(year, month) {
+        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
+          return { ok: false, reason: "曜日担当を決められるのは管理者です。" };
         }
-        replaceShift(dateKey, (record) => {
-          if (capacity === 2) {
-            return {
-              ...record,
-              capacity: 2,
-              slots:
-                record.slots.length >= 2
-                  ? record.slots.slice(0, 2)
-                  : [...record.slots, { assigneeId: null, seekingReplacement: false }],
-            };
-          }
+        if (findConfirmedMonth(confirmedMonths, year, month)) {
+          return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
+        }
+        const previous = addMonths(year, month, -1);
+        const copied = copyAssignmentsToMonth(
+          weekdayAssignments,
+          previous.year,
+          previous.month,
+          year,
+          month,
+        );
+        if (copied.length === 0) {
+          return { ok: false, reason: "前の月の曜日担当がありません。" };
+        }
+        updateStore((current) => {
+          const kept = current.weekdayAssignments.filter(
+            (item) => item.year !== year || item.month !== month,
+          );
+          const merged = [...kept, ...copied];
           return {
-            ...record,
-            capacity: 1,
-            slots: [record.slots[0] ?? { assigneeId: null, seekingReplacement: false }],
+            ...current,
+            weekdayAssignments: merged,
+            shifts: applyWeekdayAssignments(current.shifts, merged, year, month),
           };
         });
         return success;
@@ -537,7 +579,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     };
   }, [
-    allowanceSchedule,
+    weekdayAssignments,
     confirmedMonths,
     clock.dateKey,
     clock.month,

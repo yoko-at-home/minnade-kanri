@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { GarbageBadge } from "@/components/GarbageBadge";
 import { useApp } from "@/context/AppContext";
 import { displayName, memberLabel } from "@/lib/members";
-import { formatLongDate, GARBAGE_META, parseDateKey, rewardLabel } from "@/lib/schedule";
+import { dayPay, formatLongDate, formatYen, GARBAGE_META, parseDateKey } from "@/lib/schedule";
 import type { ActionResult } from "@/lib/types";
 
 export function ShiftModal({
@@ -110,7 +110,12 @@ export function ShiftModal({
           <div className="mt-5 flex flex-col gap-5">
             <div className="flex flex-wrap items-center gap-2">
               <GarbageBadge type={day.garbageType} />
-              <p className="text-lg font-bold text-[#4a6890]">{rewardLabel()}</p>
+              <p className="text-lg font-bold text-[#4a6890]">{formatYen(dayPay(day))}</p>
+              {day.afternoonAttendance ? (
+                <p className="rounded-full bg-[#4a6890] px-3 py-1 text-base font-bold text-white">
+                  午後の立会いあり ＋5,000円
+                </p>
+              ) : null}
             </div>
             {locked ? (
               <p className="rounded-2xl bg-[#f6e3a1] px-4 py-3 text-base leading-relaxed font-bold text-[#6a5214]">
@@ -151,9 +156,7 @@ export function ShiftModal({
                   (!slot.assigneeId || slot.seekingReplacement);
                 return (
                   <div key={slotKey} className="rounded-2xl border-2 border-[#efe3d4] bg-white p-4">
-                    <p className="text-base font-bold text-stone-700">
-                      {day.capacity === 2 ? `${index + 1}枠目` : "この日の担当"}
-                    </p>
+                    <p className="text-base font-bold text-stone-700">この日の担当</p>
                     <p className="mt-1 text-xl font-bold text-stone-950">
                       {member ? displayName(member) : "空き枠（募集中）"}
                     </p>
@@ -263,12 +266,14 @@ export function ShiftModal({
                   備考を保存
                 </button>
                 <SwitchRow
-                  label="募集人数を2名にする（台風翌日など）"
-                  pressed={day.capacity === 2}
+                  label="午後の立会いあり（＋5,000円・清掃は簡略化）"
+                  pressed={day.afternoonAttendance}
                   onClick={() =>
                     report(
-                      app.setCapacity(dateKey, day.capacity === 2 ? 1 : 2),
-                      day.capacity === 2 ? "募集を1名に戻しました" : "募集を2名にしました",
+                      app.setAfternoonAttendance(dateKey, !day.afternoonAttendance),
+                      day.afternoonAttendance
+                        ? "午後の立会いを取り消しました"
+                        : "午後の立会いを付けました。担当者は1人で対応します",
                     )
                   }
                 />
@@ -277,7 +282,7 @@ export function ShiftModal({
                     key={slot.assigneeId ?? (slot === day.slots[0] ? "first-open" : "second-open")}
                     className="text-base font-bold text-stone-900"
                   >
-                    {day.capacity === 2 ? `${index + 1}枠目を代わりに決める` : "代わりに担当者を決める"}
+                    代わりに担当者を決める
                     <select
                       className="mt-1 h-12 w-full rounded-xl border-2 border-stone-300 bg-white px-3 font-medium"
                       value={slot.assigneeId ?? ""}
