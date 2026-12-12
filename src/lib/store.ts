@@ -2,12 +2,12 @@ import { normalizeConfirmedMonths } from "@/lib/confirmed";
 import {
   DEFAULT_ROLES,
   DEFAULT_ROSTER,
-  normalizeAllowanceSchedule,
   normalizeRoles,
   normalizeRoster,
 } from "@/lib/members";
 import { localShiftStore } from "@/lib/persistence";
 import { normalizeRecord, toDateKey } from "@/lib/schedule";
+import { normalizeWeekdayAssignments } from "@/lib/weekdayAssignments";
 import { seedShifts } from "@/lib/seed";
 import type { ShiftRecord, StoredState } from "@/lib/types";
 
@@ -49,7 +49,7 @@ const SERVER_SNAPSHOT: StoredState = {
   currentUserId: null,
   roster: DEFAULT_ROSTER,
   roles: DEFAULT_ROLES,
-  allowanceSchedule: normalizeAllowanceSchedule(undefined, DEFAULT_ROLES),
+  weekdayAssignments: [],
   confirmedMonths: [],
   shifts: {},
 };
@@ -68,7 +68,7 @@ function normalizeMap(shifts: Record<string, ShiftRecord>): Record<string, Shift
 function ensure(): StoredState {
   if (
     memory?.roster &&
-    memory.allowanceSchedule &&
+    Array.isArray(memory.weekdayAssignments) &&
     Array.isArray(memory.confirmedMonths)
   ) {
     return memory;
@@ -76,7 +76,7 @@ function ensure(): StoredState {
   if (memory?.roster) {
     memory = {
       ...memory,
-      allowanceSchedule: normalizeAllowanceSchedule(memory.allowanceSchedule, memory.roles),
+      weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments),
       confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
     };
     return memory;
@@ -90,7 +90,7 @@ function ensure(): StoredState {
       currentUserId: saved.currentUserId,
       roster,
       roles,
-      allowanceSchedule: normalizeAllowanceSchedule(saved.allowanceSchedule, roles),
+      weekdayAssignments: normalizeWeekdayAssignments(saved.weekdayAssignments),
       confirmedMonths: normalizeConfirmedMonths(saved.confirmedMonths),
       shifts: normalizeMap(saved.shifts),
     };
@@ -102,7 +102,7 @@ function ensure(): StoredState {
       currentUserId: null,
       roster,
       roles,
-      allowanceSchedule: normalizeAllowanceSchedule(undefined, roles),
+      weekdayAssignments: [],
       confirmedMonths: [],
       shifts: seedShifts(),
     };

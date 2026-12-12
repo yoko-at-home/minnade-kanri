@@ -1,8 +1,9 @@
 import type { GarbageType, ShiftRecord, ShiftSlot } from "@/lib/types";
 
-export const BASE_REWARD = 5000;
-/** 管理者ひとりへ、月ごとに上乗せする。 */
-export const ADMIN_ALLOWANCE = 5000;
+/** 担当1回あたりの報酬。全員同じ金額（issue #1）。 */
+export const BASE_REWARD = 6000;
+/** 午後の立会いがあった日の担当者への加算。 */
+export const AFTERNOON_ATTENDANCE_BONUS = 5000;
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
 
@@ -123,32 +124,37 @@ export function defaultRecord(): ShiftRecord {
     capacity: 1,
     note: "",
     handover: "",
+    afternoonAttendance: false,
     slots: [emptySlot()],
   };
 }
 
 export function normalizeRecord(record: ShiftRecord): ShiftRecord {
-  const capacity: 1 | 2 = record.capacity === 2 ? 2 : 1;
+  // 旧データに2枠目が残っていても、1枠にそろえる（2人体制は設けない）。
   const source = Array.isArray(record.slots) ? record.slots : [];
-  const slots: ShiftSlot[] = [];
-  for (let index = 0; index < capacity; index += 1) {
-    const slot = source[index];
-    const assigneeId = slot?.assigneeId ?? null;
-    slots.push({
-      assigneeId,
-      seekingReplacement: Boolean(assigneeId && slot?.seekingReplacement),
-    });
-  }
+  const slot = source[0];
+  const assigneeId = slot?.assigneeId ?? null;
   return {
-    capacity,
+    capacity: 1,
     note: record.note?.trim() ?? "",
     handover: record.handover?.trim() ?? "",
-    slots,
+    afternoonAttendance: Boolean(record.afternoonAttendance),
+    slots: [
+      {
+        assigneeId,
+        seekingReplacement: Boolean(assigneeId && slot?.seekingReplacement),
+      },
+    ],
   };
 }
 
 export function rewardOf(): number {
   return BASE_REWARD;
+}
+
+/** その日の担当者への報酬。午後の立会いがある日は＋5,000円。 */
+export function dayPay(record: Pick<ShiftRecord, "afternoonAttendance">): number {
+  return BASE_REWARD + (record.afternoonAttendance ? AFTERNOON_ATTENDANCE_BONUS : 0);
 }
 
 export function formatYen(amount: number): string {
