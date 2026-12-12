@@ -1,22 +1,14 @@
 export type Role = "resident" | "admin";
 
-/** 普通預金か当座預金か。未入力は空文字。 */
-export type AccountType = "" | "ordinary" | "checking";
-
-/** 部屋と名前、振込先。役割（管理者かどうか）は別に保存する。 */
+/** 部屋と名前。役割（管理者かどうか）は別に保存する。口座情報はアプリでは管理しない。 */
 export type MemberProfile = {
   id: string;
   room: string;
   name: string;
-  /** 管理画面を開ける人。住人の追加では付かない。 */
+  /** 役割の変更と住人の削除ができる人。住人の追加では付かない。 */
   systemAdmin: boolean;
   /** 管理会社の担当。CSVのダウンロードだけができ、担当には入らない。 */
   office: boolean;
-  bankName: string;
-  branchName: string;
-  accountType: AccountType;
-  accountNumber: string;
-  accountHolder: string;
 };
 
 export type Member = MemberProfile & {
@@ -60,7 +52,7 @@ export type WeekdayAssignment = {
   memberId: string;
 };
 
-/** 報酬確定の時点の、部屋ごとの金額と振込先。 */
+/** 報酬確定の時点の、部屋ごとの金額。 */
 export type ConfirmedRewardRow = {
   memberId: string;
   room: string;
@@ -71,11 +63,6 @@ export type ConfirmedRewardRow = {
   /** 午後の立会いの加算（＋5,000円×回数）。 */
   afternoonBonus: number;
   pay: number;
-  bankName: string;
-  branchName: string;
-  accountType: AccountType;
-  accountNumber: string;
-  accountHolder: string;
   adminAtConfirm: boolean;
 };
 
