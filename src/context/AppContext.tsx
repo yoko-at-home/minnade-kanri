@@ -220,8 +220,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weekdayAssignments,
       confirmedMonths,
       confirmMonth(year, month) {
-        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
-          return { ok: false, reason: "報酬を確定できるのは管理者です。" };
+        // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "報酬を確定できるのはシステム管理者です。" };
         }
         if (!monthHasEnded(year, month, clock.year, clock.month)) {
           return { ok: false, reason: "この月が終わってから確定できます。" };

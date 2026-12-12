@@ -53,6 +53,8 @@ export function SummaryView() {
   const summary = confirmed ? summaryFromConfirmed(confirmed) : liveSummary;
   const office = Boolean(currentUser?.office);
   const seesEveryone = currentUser?.role === "admin" || Boolean(currentUser?.systemAdmin);
+  // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
+  const canConfirm = Boolean(currentUser?.systemAdmin);
   const canExportAll = seesEveryone || office;
   const payees = (confirmed ? membersFromConfirmed(confirmed) : members).filter(
     (member) => !member.office,
@@ -97,7 +99,7 @@ export function SummaryView() {
             ? "管理者とシステム管理者は、全員の報酬が入ったファイルを保存します。"
             : "住人は、自分の行だけを保存します。"}
       </p>
-      {office ? null : seesEveryone ? (
+      {office ? null : canConfirm ? (
         <ConfirmReward
           key={`${view.year}-${view.month}`}
           ended={monthEnded}
