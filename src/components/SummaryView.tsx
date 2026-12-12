@@ -11,6 +11,7 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
+import { approverForMonth } from "@/lib/expenses";
 import { displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
@@ -34,13 +35,17 @@ export function SummaryView() {
     shiftsForMonth,
     confirmedMonths,
     confirmMonth,
+    monthlyApprovers,
   } = useApp();
   const monthDays = shiftsForMonth(view.year, view.month);
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
+  // その月の立て替え承認担当者。決まっていない月は報酬0円。
+  const approver = approverForMonth(monthlyApprovers, view.year, view.month);
   const liveSummary = summarizeMonth(
     monthDays,
     currentUser?.id ?? null,
     members.filter((member) => !member.office),
+    approver?.memberId ?? null,
   );
   // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
   const yearSummaries = Array.from({ length: 12 }, (_, monthIndex) =>
@@ -52,6 +57,10 @@ export function SummaryView() {
   );
   const pool = welfarePool(yearSummaries, members);
   const summary = confirmed ? summaryFromConfirmed(confirmed) : liveSummary;
+  // 表示する承認担当者は、確定した月は確定した時点の人、まだの月は今の人。
+  const approverMember = summary.approverMemberId
+    ? members.find((member) => member.id === summary.approverMemberId)
+    : undefined;
   const office = Boolean(currentUser?.office);
   // 理事会役員は集計だけ見られる（ほかの人の行も含む）。
   const seesEveryone =
@@ -132,7 +141,16 @@ export function SummaryView() {
               {formatYen(summary.confirmedPay)}
             </p>
             <p className="mt-3 text-base leading-relaxed text-stone-800">
-              空き枠もすべて埋まった場合は {formatYen(summary.potentialPay)} です。
+              立て替え承認担当者の報酬{" "}
+              {formatYen(summary.approverPay)}
+              {approverMember ? `（${displayName(approverMember)}）` : "（決まっていません）"}
+            </p>
+            <p className="mt-1 text-lg font-bold text-[#4a6890]">
+              月の合計 {formatYen(summary.confirmedPay + summary.approverPay)}
+            </p>
+            <p className="mt-3 text-base leading-relaxed text-stone-800">
+              空き枠もすべて埋まった場合は{" "}
+              {formatYen(summary.potentialPay + summary.approverPay)} です。
             </p>
           </section>
         </>

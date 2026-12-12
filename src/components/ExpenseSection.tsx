@@ -108,7 +108,7 @@ export function ExpenseSection() {
         {approverMember ? displayName(approverMember) : "決まっていません（理事会役員の誰でも承認できます）"}
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        承認担当者の報酬：未定です（月2,000円〜3,000円程度を検討中）。
+        承認担当者の報酬：月3,000円です。承認担当が決まっている月は、集計の月の合計に含みます。
       </p>
 
       <form className="flex flex-col gap-3" onSubmit={submit}>

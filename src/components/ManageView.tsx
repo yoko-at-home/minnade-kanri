@@ -340,7 +340,7 @@ function MonthlyApproverSection() {
         今月の立て替え承認担当（{monthTitle(today.year, today.month)}）
       </h3>
       <p className="text-base leading-relaxed text-stone-700">
-        月末ごろの承認日に、立て替えの申請と領収書の写真を確認して承認する理事会役員を1名決めます。承認担当が決まっていない月は、理事会役員の誰でも承認できます。承認された分だけ、管理会社を通じて精算します。
+        月末ごろの承認日に、立て替えの申請と領収書の写真を確認して承認する理事会役員を1名決めます。承認担当が決まっていない月は、理事会役員の誰でも承認できます。承認された分だけ、管理会社を通じて精算します。承認担当者の報酬は月3,000円で、承認担当が決まっている月は集計の月の合計に入ります。
       </p>
       {isSystemAdmin ? (
         <label className="text-base font-bold text-stone-900" htmlFor="approver-select">
