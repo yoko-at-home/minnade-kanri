@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
-import { accountTypeLabel, displayName } from "@/lib/members";
+import { displayName } from "@/lib/members";
 import { addMonths, monthTitle } from "@/lib/schedule";
 import {
   assignmentsForMonth,
@@ -10,7 +10,7 @@ import {
   WORK_WEEKDAYS,
   type WorkWeekday,
 } from "@/lib/weekdayAssignments";
-import type { AccountType, Member, Role } from "@/lib/types";
+import type { Member, Role } from "@/lib/types";
 
 export function ManageView() {
   const { currentUser, members, setMemberRole, addMember, updateMember, removeMember } = useApp();
@@ -20,19 +20,8 @@ export function ManageView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRoom, setEditRoom] = useState("");
   const [editName, setEditName] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [branchName, setBranchName] = useState("");
-  const [accountType, setAccountType] = useState<AccountType>("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [accountHolder, setAccountHolder] = useState("");
-
-  if (!currentUser?.systemAdmin) {
-    return (
-      <p className="rounded-2xl bg-white px-4 py-6 text-lg leading-relaxed text-stone-800">
-        この画面はシステム管理者だけが使えます。
-      </p>
-    );
-  }
+  /** 役割の変更と住人の削除だけ、システム管理者の操作です。 */
+  const isSystemAdmin = Boolean(currentUser?.systemAdmin);
 
   function report(result: { ok: true } | { ok: false; reason: string }, success: string) {
     setMessage(result.ok ? { text: success, ok: true } : { text: result.reason, ok: false });
@@ -46,11 +35,6 @@ export function ManageView() {
     setEditingId(member.id);
     setEditRoom(member.room);
     setEditName(member.name);
-    setBankName(member.bankName);
-    setBranchName(member.branchName);
-    setAccountType(member.accountType);
-    setAccountNumber(member.accountNumber);
-    setAccountHolder(member.accountHolder);
     setMessage(null);
   }
 
@@ -58,7 +42,7 @@ export function ManageView() {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加と削除、部屋、名前、振込先の口座を編集できます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。
+        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。
       </p>
 
       <WeekdayAssignmentSection />
@@ -117,16 +101,15 @@ export function ManageView() {
                   {member.office ? "管理会社" : isAdmin ? "管理者" : "住人"}
                 </p>
                 {member.systemAdmin ? (
-                  <p className="mt-1 text-base text-stone-700">システム管理者です。この画面を使えます。</p>
+                  <p className="mt-1 text-base text-stone-700">システム管理者です。役割の変更と住人の削除ができます。</p>
                 ) : null}
                 {member.office ? (
                   <p className="mt-1 text-base text-stone-700">
                     報酬のCSVを保存するだけです。担当には入りません。
                   </p>
                 ) : null}
-                <AccountLine member={member} />
               </div>
-              {member.office ? null : (
+              {member.office || !isSystemAdmin ? null : (
                 <button
                   type="button"
                   className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${
@@ -148,11 +131,6 @@ export function ManageView() {
                   const result = updateMember(member.id, {
                     room: editRoom,
                     name: editName,
-                    bankName,
-                    branchName,
-                    accountType,
-                    accountNumber,
-                    accountHolder,
                   });
                   report(result, "住人を保存しました");
                   if (result.ok) setEditingId(null);
@@ -175,60 +153,6 @@ export function ManageView() {
                   id={`name-${member.id}`}
                   value={editName}
                   onChange={(event) => setEditName(event.target.value)}
-                  autoComplete="off"
-                  className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-                />
-                <label className="text-base font-bold text-stone-900" htmlFor={`bank-${member.id}`}>
-                  銀行名
-                </label>
-                <input
-                  id={`bank-${member.id}`}
-                  value={bankName}
-                  onChange={(event) => setBankName(event.target.value)}
-                  autoComplete="off"
-                  className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-                />
-                <label className="text-base font-bold text-stone-900" htmlFor={`branch-${member.id}`}>
-                  支店名
-                </label>
-                <input
-                  id={`branch-${member.id}`}
-                  value={branchName}
-                  onChange={(event) => setBranchName(event.target.value)}
-                  autoComplete="off"
-                  className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-                />
-                <label className="text-base font-bold text-stone-900" htmlFor={`type-${member.id}`}>
-                  口座種別
-                </label>
-                <select
-                  id={`type-${member.id}`}
-                  value={accountType}
-                  onChange={(event) => setAccountType(event.target.value as AccountType)}
-                  className="h-14 rounded-2xl border-2 border-stone-300 bg-white px-4 text-lg"
-                >
-                  <option value="">未設定</option>
-                  <option value="ordinary">普通</option>
-                  <option value="checking">当座</option>
-                </select>
-                <label className="text-base font-bold text-stone-900" htmlFor={`number-${member.id}`}>
-                  口座番号
-                </label>
-                <input
-                  id={`number-${member.id}`}
-                  value={accountNumber}
-                  onChange={(event) => setAccountNumber(event.target.value)}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-                />
-                <label className="text-base font-bold text-stone-900" htmlFor={`holder-${member.id}`}>
-                  口座名義
-                </label>
-                <input
-                  id={`holder-${member.id}`}
-                  value={accountHolder}
-                  onChange={(event) => setAccountHolder(event.target.value)}
                   autoComplete="off"
                   className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
                 />
@@ -258,7 +182,7 @@ export function ManageView() {
                 >
                   編集
                 </button>
-                {member.systemAdmin ? null : (
+                {member.systemAdmin || !isSystemAdmin ? null : (
                   <button
                     type="button"
                     className="text-base font-bold text-red-800 underline"
@@ -282,21 +206,6 @@ export function ManageView() {
   );
 }
 
-function AccountLine({ member }: { member: Member }) {
-  const parts = [
-    member.bankName,
-    member.branchName,
-    accountTypeLabel(member.accountType),
-    member.accountNumber,
-    member.accountHolder,
-  ].filter(Boolean);
-  return (
-    <p className="mt-1 text-base text-stone-700">
-      {parts.length > 0 ? `振込先 ${parts.join(" ")}` : "振込先は未登録です"}
-    </p>
-  );
-}
-
 function Status({ message }: { message: { text: string; ok: boolean } | null }) {
   if (!message) return null;
   return (
@@ -311,7 +220,6 @@ function Status({ message }: { message: { text: string; ok: boolean } | null }) 
 
 function WeekdayAssignmentSection() {
   const {
-    currentUser,
     members,
     today,
     weekdayAssignments,
@@ -329,7 +237,6 @@ function WeekdayAssignmentSection() {
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
   const candidates = members.filter((member) => !member.office);
-  const canEdit = Boolean(currentUser?.role === "admin" || currentUser?.systemAdmin);
 
   function pick(weekday: WorkWeekday, memberId: string) {
     setDraft((current) => ({ ...current, [weekday]: memberId }));
@@ -387,7 +294,6 @@ function WeekdayAssignmentSection() {
           <select
             id={`weekday-${weekday}`}
             value={draft[weekday] ?? saved.find((item) => item.weekday === weekday)?.memberId ?? ""}
-            disabled={!canEdit}
             onChange={(event) => pick(weekday, event.target.value)}
             className="mt-1 h-14 w-full rounded-2xl border-2 border-stone-300 bg-white px-4 text-lg"
           >
@@ -400,24 +306,22 @@ function WeekdayAssignmentSection() {
           </select>
         </label>
       ))}
-      {canEdit ? (
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
-            onClick={save}
-          >
-            曜日担当を保存する
-          </button>
-          <button
-            type="button"
-            className="min-h-14 rounded-2xl border-2 border-stone-300 bg-white text-lg font-bold text-stone-900"
-            onClick={copyPrevious}
-          >
-            前の月の曜日担当を写す
-          </button>
-        </div>
-      ) : null}
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
+          onClick={save}
+        >
+          曜日担当を保存する
+        </button>
+        <button
+          type="button"
+          className="min-h-14 rounded-2xl border-2 border-stone-300 bg-white text-lg font-bold text-stone-900"
+          onClick={copyPrevious}
+        >
+          前の月の曜日担当を写す
+        </button>
+      </div>
       {savedOnce ? (
         <p className="text-base font-bold text-[#2a5646]" role="status">
           保存しました。カレンダーに担当が入っています。

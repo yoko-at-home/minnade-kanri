@@ -10,7 +10,7 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { accountHint, displayName } from "@/lib/members";
+import { displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
   summarizeMonth,
@@ -92,10 +92,10 @@ export function SummaryView() {
       </button>
       <p className="text-base leading-relaxed text-stone-700">
         {office
-          ? "管理会社は、全員の振込先が入ったファイルを保存します。"
+          ? "管理会社は、全員の報酬が入ったファイルを保存します。"
           : seesEveryone
-            ? "管理者とシステム管理者は、全員の振込先が入ったファイルを保存します。"
-            : "住人は、自分の行だけを保存します。ほかの人の振込先は入りません。"}
+            ? "管理者とシステム管理者は、全員の報酬が入ったファイルを保存します。"
+            : "住人は、自分の行だけを保存します。"}
       </p>
       {office ? null : seesEveryone ? (
         <ConfirmReward
@@ -144,7 +144,6 @@ export function SummaryView() {
             pay: 0,
           };
           const isMe = member.id === currentUser?.id;
-          const hint = accountHint(member);
           return (
             <article
               key={member.id}
@@ -158,9 +157,6 @@ export function SummaryView() {
                   {member.role === "admin" ? "（管理者）" : ""}
                   {seesEveryone && isMe ? "（あなた）" : ""}
                 </h3>
-                {hint ? (
-                  <p className="min-w-0 text-right text-sm text-stone-400">{hint}</p>
-                ) : null}
               </div>
               <p className="mt-1 text-base text-stone-800">担当 {row.count}回</p>
               {row.afternoonCount > 0 ? (
