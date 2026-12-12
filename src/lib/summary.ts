@@ -1,4 +1,3 @@
-import { accountTypeLabel } from "@/lib/members";
 import {
   AFTERNOON_ATTENDANCE_BONUS,
   dayPay,
@@ -162,12 +161,6 @@ function csvCell(value: string): string {
   return value;
 }
 
-/** 先頭が0の口座番号を、Excelが数字として消さないようにする。 */
-function csvAccountNumber(value: string): string {
-  if (value.startsWith("0")) return `="${value}"`;
-  return value;
-}
-
 /** 表示中の月の部屋ごと報酬。Excelで開けるよう、呼び出し側でBOMを付ける。 */
 export function summaryCsv(
   year: number,
@@ -184,21 +177,16 @@ export function summaryCsv(
       String(row?.afternoonCount ?? 0),
       String(row?.afternoonBonus ?? 0),
       String(row?.pay ?? 0),
-      member.bankName,
-      member.branchName,
-      accountTypeLabel(member.accountType),
-      csvAccountNumber(member.accountNumber),
-      member.accountHolder,
     ];
   });
   const count = rows.reduce((sum, row) => sum + Number(row[2]), 0);
   const afternoonTotal = rows.reduce((sum, row) => sum + Number(row[4]), 0);
   const payTotal = rows.reduce((sum, row) => sum + Number(row[5]), 0);
   const lines = [
-    ["対象月", monthTitle(year, month), "", "", "", "", "", "", "", "", ""],
-    ["部屋", "名前", "担当回数", "午後立会い回数", "午後立会い加算", "報酬", "銀行名", "支店名", "口座種別", "口座番号", "口座名義"],
+    ["対象月", monthTitle(year, month), "", "", "", ""],
+    ["部屋", "名前", "担当回数", "午後立会い回数", "午後立会い加算", "報酬"],
     ...rows,
-    ["合計", "", String(count), "", String(afternoonTotal), String(payTotal), "", "", "", "", ""],
+    ["合計", "", String(count), "", String(afternoonTotal), String(payTotal)],
   ];
   return lines.map((line) => line.map(csvCell).join(",")).join("\r\n");
 }

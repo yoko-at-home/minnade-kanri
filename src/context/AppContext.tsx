@@ -274,13 +274,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       addMember(room, name) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を追加できるのはシステム管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
-        const reason = profileError(
-          { room, name, bankName: "", branchName: "", accountType: "", accountNumber: "", accountHolder: "" },
-          roster,
-        );
+        const reason = profileError({ room, name }, roster);
         if (reason) return { ok: false, reason };
         const id = `member-${crypto.randomUUID()}`;
         updateStore((current) => ({
@@ -293,11 +290,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               name: name.trim(),
               systemAdmin: false,
               office: false,
-              bankName: "",
-              branchName: "",
-              accountType: "",
-              accountNumber: "",
-              accountHolder: "",
             },
           ],
           roles: { ...current.roles, [id]: "resident" },
@@ -305,15 +297,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       updateMember(memberId, edits) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を編集できるのはシステム管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
         if (!memberById(memberId)) {
           return { ok: false, reason: "メンバーが見つかりません。" };
         }
         const reason = profileError(edits, roster, memberId);
         if (reason) return { ok: false, reason };
-        const accountNumber = edits.accountNumber.replace(/[\s-]/g, "");
         updateStore((current) => ({
           ...current,
           roster: current.roster.map((entry) =>
@@ -322,11 +313,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   ...entry,
                   room: edits.room.trim(),
                   name: edits.name.trim(),
-                  bankName: edits.bankName.trim(),
-                  branchName: edits.branchName.trim(),
-                  accountType: edits.accountType,
-                  accountNumber,
-                  accountHolder: edits.accountHolder.trim(),
                 }
               : entry,
           ),
@@ -524,8 +510,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       setWeekdayAssignments(year, month, assignments) {
-        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
-          return { ok: false, reason: "曜日担当を決められるのは管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
         if (findConfirmedMonth(confirmedMonths, year, month)) {
           return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
@@ -557,8 +543,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       copyWeekdayAssignments(year, month) {
-        if (currentUser?.role !== "admin" && !currentUser?.systemAdmin) {
-          return { ok: false, reason: "曜日担当を決められるのは管理者です。" };
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
         }
         if (findConfirmedMonth(confirmedMonths, year, month)) {
           return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };

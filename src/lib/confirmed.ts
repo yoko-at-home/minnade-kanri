@@ -20,7 +20,20 @@ export function findConfirmedMonth(
 
 export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(isConfirmedMonth);
+  return value.filter(isConfirmedMonth).map((month) => ({
+    ...month,
+    // 旧データに口座情報が残っていても、ここで落とす。口座情報はアプリでは管理しない。
+    rows: month.rows.map((row) => ({
+      memberId: row.memberId,
+      room: row.room,
+      name: row.name,
+      count: row.count,
+      afternoonCount: row.afternoonCount ?? 0,
+      afternoonBonus: row.afternoonBonus ?? 0,
+      pay: row.pay,
+      adminAtConfirm: row.adminAtConfirm,
+    })),
+  }));
 }
 
 export function buildConfirmedMonth(
@@ -41,11 +54,6 @@ export function buildConfirmedMonth(
       afternoonCount: row?.afternoonCount ?? 0,
       afternoonBonus: row?.afternoonBonus ?? 0,
       pay: row?.pay ?? 0,
-      bankName: member.bankName,
-      branchName: member.branchName,
-      accountType: member.accountType,
-      accountNumber: member.accountNumber,
-      accountHolder: member.accountHolder,
       adminAtConfirm: member.role === "admin",
     } satisfies ConfirmedRewardRow;
   });
@@ -90,11 +98,6 @@ export function membersFromConfirmed(confirmed: ConfirmedMonth): Member[] {
     systemAdmin: false,
     office: false,
     role: row.adminAtConfirm ? "admin" : "resident",
-    bankName: row.bankName,
-    branchName: row.branchName,
-    accountType: row.accountType,
-    accountNumber: row.accountNumber,
-    accountHolder: row.accountHolder,
   }));
 }
 
