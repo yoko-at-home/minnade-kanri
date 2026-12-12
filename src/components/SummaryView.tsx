@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExpenseSection } from "@/components/ExpenseSection";
 import { MonthGrid } from "@/components/MonthGrid";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { useApp } from "@/context/AppContext";
@@ -52,9 +53,13 @@ export function SummaryView() {
   const pool = welfarePool(yearSummaries, members);
   const summary = confirmed ? summaryFromConfirmed(confirmed) : liveSummary;
   const office = Boolean(currentUser?.office);
-  const seesEveryone = currentUser?.role === "admin" || Boolean(currentUser?.systemAdmin);
-  // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
-  const canConfirm = Boolean(currentUser?.systemAdmin);
+  // 理事会役員は集計だけ見られる（ほかの人の行も含む）。
+  const seesEveryone =
+    currentUser?.role === "admin" ||
+    Boolean(currentUser?.systemAdmin) ||
+    Boolean(currentUser?.boardOfficer);
+  // 稼働日の確定はシステム管理者と理事会役員ができる（代理人と管理者ロールはできない）。
+  const canConfirm = Boolean(currentUser?.systemAdmin || currentUser?.boardOfficer);
   const canExportAll = seesEveryone || office;
   const payees = (confirmed ? membersFromConfirmed(confirmed) : members).filter(
     (member) => !member.office,
@@ -96,7 +101,7 @@ export function SummaryView() {
         {office
           ? "管理会社は、全員の報酬が入ったファイルを保存します。"
           : seesEveryone
-            ? "管理者とシステム管理者は、全員の報酬が入ったファイルを保存します。"
+            ? "管理者、システム管理者、理事会役員は、全員の報酬が入ったファイルを保存します。"
             : "住人は、自分の行だけを保存します。"}
       </p>
       {office ? null : canConfirm ? (
@@ -205,6 +210,8 @@ export function SummaryView() {
         </section>
       )}
 
+      {office ? null : <ExpenseSection />}
+
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold text-stone-950">この月の担当</h2>
         <p className="text-base leading-relaxed text-stone-700">
@@ -254,7 +261,7 @@ function ConfirmReward({
           disabled
           className="min-h-14 rounded-2xl bg-stone-200 text-lg font-bold text-stone-500"
         >
-          この月の報酬を確定する
+          この月の稼働日と報酬を確定する
         </button>
         <p className="text-base leading-relaxed text-stone-700">
           この月が終わってから確定できます。確定した月の担当と報酬は、あとから変えられません。
@@ -274,7 +281,7 @@ function ConfirmReward({
             setAsking(true);
           }}
         >
-          この月の報酬を確定する
+          この月の稼働日と報酬を確定する
         </button>
         <p className="text-base leading-relaxed text-stone-700">
           月末に確定すると、{title}の担当と報酬はあとから変えられません。
@@ -286,7 +293,7 @@ function ConfirmReward({
   return (
     <div className="flex flex-col gap-2 rounded-2xl border-2 border-[#c4a24a] bg-[#fff8e4] p-4">
       <p className="text-base leading-relaxed font-bold text-stone-950">
-        {title}の報酬を確定します。担当と金額は、このあとに変えられません。
+        {title}の稼働日と報酬を確定します。担当と金額は、このあとに変えられません。
       </p>
       {error ? (
         <p className="text-base font-bold text-red-800" role="alert">

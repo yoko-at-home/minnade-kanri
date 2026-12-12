@@ -97,6 +97,7 @@ export function membersFromConfirmed(confirmed: ConfirmedMonth): Member[] {
     name: row.name,
     systemAdmin: false,
     deputySystemAdmin: false,
+    boardOfficer: false,
     office: false,
     role: row.adminAtConfirm ? "admin" : "resident",
   }));

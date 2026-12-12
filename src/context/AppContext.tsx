@@ -11,6 +11,13 @@ import {
 } from "react";
 import { buildConfirmedMonth, findConfirmedMonth, monthHasEnded } from "@/lib/confirmed";
 import {
+  approverForMonth,
+  LOCAL_STORAGE_BUDGET,
+  normalizeExpenses,
+  type Expense,
+  type MonthlyApprover,
+} from "@/lib/expenses";
+import {
   ADMIN_LIMIT,
   membersFrom,
   PASSPHRASE,
@@ -72,12 +79,29 @@ type AppContextValue = {
   setMemberRole: (memberId: string, role: Role) => ActionResult;
   /** システム管理代理人を1名指定する。nullで外す。システム管理者だけが使える。 */
   setDeputy: (memberId: string | null) => ActionResult;
+  /** 理事会役員にする・外す。システム管理者だけが使える。 */
+  setBoardOfficer: (memberId: string, value: boolean) => ActionResult;
   addMember: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
   weekdayAssignments: WeekdayAssignment[];
   confirmedMonths: ConfirmedMonth[];
   confirmMonth: (year: number, month: number) => ActionResult;
+  /** 立て替え経費の申請。 */
+  expenses: Expense[];
+  /** 月ごとの立て替え承認担当。 */
+  monthlyApprovers: MonthlyApprover[];
+  /** その月の立て替え承認担当を決める。nullで決めない（決めていない月は理事会役員の誰でも承認できる）。システム管理者だけが使える。 */
+  setMonthlyApprover: (year: number, month: number, memberId: string | null) => ActionResult;
+  submitExpense: (input: {
+    date: string;
+    item: string;
+    amount: number;
+    receipt: string;
+  }) => ActionResult;
+  approveExpense: (expenseId: string) => ActionResult;
+  /** 精算済みにする。承認済みのものだけ。システム管理者だけが使える。 */
+  settleExpense: (expenseId: string) => ActionResult;
   isMonthConfirmed: (year: number, month: number) => boolean;
   view: ViewMonth;
   today: ViewMonth;
@@ -153,7 +177,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const stored = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   const clock = useSyncExternalStore(subscribeClock, getClockSnapshot, getServerClock);
   const ready = !isServerSnapshot(stored) && !isServerClock(clock);
-  const { currentUserId, roster, roles, shifts, weekdayAssignments, confirmedMonths } = stored;
+  const {
+    currentUserId,
+    roster,
+    roles,
+    shifts,
+    weekdayAssignments,
+    confirmedMonths,
+    expenses,
+    monthlyApprovers,
+  } = stored;
   const [pickedMonth, setPickedMonth] = useState<ViewMonth | null>(null);
   const view = useMemo<ViewMonth>(
     () => pickedMonth ?? { year: clock.year, month: clock.month },
@@ -219,10 +252,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       members,
       weekdayAssignments,
       confirmedMonths,
+      expenses: normalizeExpenses(expenses),
+      monthlyApprovers,
       confirmMonth(year, month) {
-        // 報酬の確定はシステム管理者だけ（代理人も管理者ロールもできない）。
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "報酬を確定できるのはシステム管理者です。" };
+        // 稼働日の確定はシステム管理者と理事会役員ができる（代理人と管理者ロールはできない）。
+        if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
+          return { ok: false, reason: "稼働日を確定できるのはシステム管理者と理事会役員です。" };
         }
         if (!monthHasEnded(year, month, clock.year, clock.month)) {
           return { ok: false, reason: "この月が終わってから確定できます。" };
@@ -296,6 +331,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               name: name.trim(),
               systemAdmin: false,
               deputySystemAdmin: false,
+              boardOfficer: false,
               office: false,
             },
           ],
@@ -349,6 +385,151 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         return success;
       },
+      setBoardOfficer(memberId, value) {
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "理事会役員を決められるのはシステム管理者です。" };
+        }
+        const target = memberById(memberId);
+        if (!target) return { ok: false, reason: "メンバーが見つかりません。" };
+        if (target.office) {
+          return { ok: false, reason: "管理会社の担当は、理事会役員にはできません。" };
+        }
+        updateStore((current) => ({
+          ...current,
+          roster: current.roster.map((entry) =>
+            entry.id === memberId ? { ...entry, boardOfficer: value } : entry,
+          ),
+        }));
+        return success;
+      },
+      setMonthlyApprover(year, month, memberId) {
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "承認担当を決められるのはシステム管理者です。" };
+        }
+        if (memberId) {
+          const target = memberById(memberId);
+          if (!target || !target.boardOfficer) {
+            return { ok: false, reason: "理事会役員の中から選んでください。" };
+          }
+        }
+        updateStore((current) => ({
+          ...current,
+          monthlyApprovers: [
+            ...current.monthlyApprovers.filter(
+              (item) => item.year !== year || item.month !== month,
+            ),
+            ...(memberId ? [{ year, month, memberId }] : []),
+          ],
+        }));
+        return success;
+      },
+      submitExpense(input) {
+        if (!currentUser) {
+          return { ok: false, reason: "先に本人を選んでください。" };
+        }
+        if (currentUser.office) {
+          return { ok: false, reason: "管理会社の担当は、立て替えを申請できません。" };
+        }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(new Date(`${input.date}T00:00:00`).getTime())) {
+          return { ok: false, reason: "日付を入れてください。" };
+        }
+        const item = input.item.trim();
+        if (!item) return { ok: false, reason: "品目・内容を入れてください。" };
+        if (item.length > 60) return { ok: false, reason: "品目・内容は60文字までです。" };
+        if (!Number.isInteger(input.amount) || input.amount < 1 || input.amount > 999999) {
+          return { ok: false, reason: "金額は1円から999,999円までの数字で入れてください。" };
+        }
+        if (!input.receipt.startsWith("data:image/")) {
+          return { ok: false, reason: "領収書の写真を付けてください。" };
+        }
+        // 試作版の容量チェック：保存できる大きさを超えそうなら、申請を受け付けない。
+        const storedSize = JSON.stringify({
+          roster,
+          roles,
+          shifts,
+          weekdayAssignments,
+          confirmedMonths,
+          expenses,
+          monthlyApprovers,
+        }).length;
+        if (storedSize + input.receipt.length > LOCAL_STORAGE_BUDGET) {
+          return {
+            ok: false,
+            reason:
+              "保存できる容量を超えそうです。写真を小さくして、もう一度試してください。古い領収書の写真は、管理会社へ相談してください。",
+          };
+        }
+        const date = new Date(`${input.date}T00:00:00`);
+        const expense: Expense = {
+          id: `expense-${crypto.randomUUID()}`,
+          date: input.date,
+          year: date.getFullYear(),
+          month: date.getMonth(),
+          item,
+          amount: input.amount,
+          receipt: input.receipt,
+          submittedBy: currentUser.id,
+          submittedOn: clock.dateKey,
+          status: "submitted",
+          approvedBy: null,
+          approvedOn: null,
+          settledBy: null,
+          settledOn: null,
+        };
+        updateStore((current) => ({
+          ...current,
+          expenses: [...normalizeExpenses(current.expenses), expense],
+        }));
+        return success;
+      },
+      approveExpense(expenseId) {
+        const expense = normalizeExpenses(expenses).find((item) => item.id === expenseId);
+        if (!expense) return { ok: false, reason: "申請が見つかりません。" };
+        if (expense.status !== "submitted") {
+          return { ok: false, reason: "この申請は、すでに承認済みか精算済みです。" };
+        }
+        if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
+          return { ok: false, reason: "承認できるのはシステム管理者と理事会役員です。" };
+        }
+        if (currentUser?.boardOfficer && !currentUser?.systemAdmin) {
+          const approver = approverForMonth(monthlyApprovers, expense.year, expense.month);
+          if (approver && approver.memberId !== currentUser.id) {
+            const name = memberById(approver.memberId);
+            return {
+              ok: false,
+              reason: `この月の承認担当は${name ? `${name.room} ${name.name}` : "決まっている人"}です。`,
+            };
+          }
+        }
+        updateStore((current) => ({
+          ...current,
+          expenses: normalizeExpenses(current.expenses).map((item) =>
+            item.id === expenseId
+              ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn: clock.dateKey }
+              : item,
+          ),
+        }));
+        return success;
+      },
+      settleExpense(expenseId) {
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "精算済みにできるのはシステム管理者です。" };
+        }
+        const expense = normalizeExpenses(expenses).find((item) => item.id === expenseId);
+        if (!expense) return { ok: false, reason: "申請が見つかりません。" };
+        if (expense.status !== "approved") {
+          return { ok: false, reason: "承認済みのものだけ、精算済みにできます。" };
+        }
+        updateStore((current) => ({
+          ...current,
+          expenses: normalizeExpenses(current.expenses).map((item) =>
+            item.id === expenseId
+              ? { ...item, status: "settled", settledBy: currentUser?.id ?? null, settledOn: clock.dateKey }
+              : item,
+          ),
+        }));
+        return success;
+      },
       removeMember(memberId) {
         if (!hasSystemPower(currentUser)) {
           return { ok: false, reason: "住人を削除できるのはシステム管理者と代理人です。" };
@@ -367,6 +548,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...current,
             roster: current.roster.filter((entry) => entry.id !== memberId),
             roles,
+            monthlyApprovers: current.monthlyApprovers.filter(
+              (item) => item.memberId !== memberId,
+            ),
             weekdayAssignments: current.weekdayAssignments.filter(
               (item) => item.memberId !== memberId,
             ),
@@ -635,6 +819,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [
     weekdayAssignments,
     confirmedMonths,
+    expenses,
+    monthlyApprovers,
     clock.dateKey,
     clock.month,
     clock.year,

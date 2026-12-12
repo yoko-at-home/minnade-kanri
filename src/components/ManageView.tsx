@@ -13,7 +13,7 @@ import {
 import type { Member, Role } from "@/lib/types";
 
 export function ManageView() {
-  const { currentUser, members, setMemberRole, addMember, updateMember, removeMember } = useApp();
+  const { currentUser, members, setMemberRole, setBoardOfficer, addMember, updateMember, removeMember } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [room, setRoom] = useState("");
   const [name, setName] = useState("");
@@ -45,10 +45,12 @@ export function ManageView() {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。
+        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は、システム管理者だけが決められます。
       </p>
 
       <DeputySection />
+
+      <MonthlyApproverSection />
 
       <WeekdayAssignmentSection />
 
@@ -110,6 +112,9 @@ export function ManageView() {
                 ) : null}
                 {member.deputySystemAdmin ? (
                   <p className="mt-1 text-base text-stone-700">システム管理代理人です。役割の変更と住人の削除ができます。</p>
+                ) : null}
+                {member.boardOfficer ? (
+                  <p className="mt-1 text-base text-stone-700">理事会役員です。稼働日の確定と立て替え経費の承認ができます。</p>
                 ) : null}
                 {member.office ? (
                   <p className="mt-1 text-base text-stone-700">
@@ -190,6 +195,22 @@ export function ManageView() {
                 >
                   編集
                 </button>
+                {member.systemAdmin || !isSystemAdmin ? null : (
+                  <button
+                    type="button"
+                    className="text-base font-bold text-[#4a6890] underline"
+                    onClick={() =>
+                      report(
+                        setBoardOfficer(member.id, !member.boardOfficer),
+                        member.boardOfficer
+                          ? "理事会役員を外しました。"
+                          : "理事会役員にしました。",
+                      )
+                    }
+                  >
+                    {member.boardOfficer ? "理事会役員を外す" : "理事会役員にする"}
+                  </button>
+                )}
                 {member.systemAdmin || !canManageSystem || (member.deputySystemAdmin && !isSystemAdmin) ? null : (
                   <button
                     type="button"
@@ -278,6 +299,82 @@ function DeputySection() {
           いまの代理人：{deputy ? displayName(deputy) : "指定されていません"}
         </p>
       )}
+      {message ? (
+        <p
+          className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function MonthlyApproverSection() {
+  const { currentUser, members, today, monthlyApprovers, setMonthlyApprover } = useApp();
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const approver = monthlyApprovers.find(
+    (item) => item.year === today.year && item.month === today.month,
+  );
+  const officers = members.filter((member) => member.boardOfficer && !member.office);
+  const isSystemAdmin = Boolean(currentUser?.systemAdmin);
+
+  function change(value: string) {
+    const result = setMonthlyApprover(today.year, today.month, value || null);
+    setMessage(
+      result.ok
+        ? {
+            text: value
+              ? "今月の承認担当を保存しました。"
+              : "今月の承認担当を外しました。",
+            ok: true,
+          }
+        : { text: result.reason, ok: false },
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h3 className="text-xl font-bold text-stone-950">
+        今月の立て替え承認担当（{monthTitle(today.year, today.month)}）
+      </h3>
+      <p className="text-base leading-relaxed text-stone-700">
+        月末ごろの承認日に、立て替えの申請と領収書の写真を確認して承認する理事会役員を1名決めます。承認担当が決まっていない月は、理事会役員の誰でも承認できます。承認された分だけ、管理会社を通じて精算します。
+      </p>
+      {isSystemAdmin ? (
+        <label className="text-base font-bold text-stone-900" htmlFor="approver-select">
+          承認担当を選ぶ
+          <select
+            id="approver-select"
+            value={approver?.memberId ?? ""}
+            onChange={(event) => change(event.target.value)}
+            className="mt-1 h-14 w-full rounded-2xl border-2 border-stone-300 bg-white px-4 text-lg"
+          >
+            <option value="">まだ決めない</option>
+            {officers.map((member) => (
+              <option key={member.id} value={member.id}>
+                {displayName(member)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-base leading-relaxed text-stone-700">
+          今月の承認担当：
+          {approver
+            ? displayName(members.find((member) => member.id === approver.memberId) ?? {
+                room: "",
+                name: "削除された住人",
+              })
+            : "決まっていません"}
+        </p>
+      )}
+      {officers.length === 0 ? (
+        <p className="text-base leading-relaxed text-stone-700">
+          理事会役員がまだいません。先に誰かを理事会役員にしてください。
+        </p>
+      ) : null}
       {message ? (
         <p
           className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
