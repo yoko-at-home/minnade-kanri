@@ -8,7 +8,7 @@ import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { ShiftModal } from "@/components/ShiftModal";
 import { useApp } from "@/context/AppContext";
 import { displayName } from "@/lib/members";
-import { formatMonthDay, formatYen, parseDateKey, rewardOf } from "@/lib/schedule";
+import { dayPay, formatMonthDay, formatYen, parseDateKey } from "@/lib/schedule";
 import type { Member, ShiftDay } from "@/lib/types";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"] as const;
@@ -115,7 +115,7 @@ export function CalendarView() {
       <MonthSwitcher />
       <p className="text-base leading-relaxed text-stone-700">
         {monthView
-          ? "ピンクの日は空き枠です。名前は、担当が決まっている人です。「2人」は2人とも空き、「あと1人」はもう1人募集している日です。"
+          ? "ピンクの日は空き枠です。名前は、担当が決まっている人です。1日1人の担当です。"
           : "日付を押すと担当や報酬を確認できます。申し送りがある日は、その文が下に出ます。長い文は…を押すと全文が出ます。下へスクロールすると月末まで見られ、週を押すとその位置まで移動します。"}
       </p>
       <div className="grid grid-cols-2 gap-2">
@@ -344,11 +344,10 @@ function DayCard({
       {off ? null : (
         <>
           <span className="flex flex-col gap-1">
-            {day.slots.map((slot, index) => {
+            {day.slots.map((slot) => {
               const member = members.find(
                 (item) => item.id === slot.assigneeId
               );
-              const prefix = day.capacity === 2 ? `${index + 1}枠目 ` : "";
               return (
                 <span
                   key={
@@ -359,12 +358,11 @@ function DayCard({
                 >
                   {member ? (
                     <span className="font-bold text-stone-950">
-                      {prefix}
                       {displayName(member)}
                     </span>
                   ) : (
                     <span className="font-bold text-[#3d6b58]">
-                      {prefix}空き枠（募集中）
+                      空き枠（募集中）
                     </span>
                   )}
                   {slot.seekingReplacement ? (
@@ -378,8 +376,13 @@ function DayCard({
           </span>
           <span className="flex flex-wrap items-center gap-2 text-base">
             <span className="font-bold text-[#4a6890]">
-              {formatYen(rewardOf())}
+              {formatYen(dayPay(day))}
             </span>
+            {day.afternoonAttendance ? (
+              <span className="rounded-full bg-[#4a6890] px-2 py-0.5 text-base font-bold text-white">
+                午後立会い
+              </span>
+            ) : null}
             {day.note ? (
               <span className="inline-flex items-center gap-1 font-medium text-stone-700">
                 <NotebookPen aria-hidden size={18} />

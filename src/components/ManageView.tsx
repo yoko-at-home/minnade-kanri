@@ -3,6 +3,13 @@
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { accountTypeLabel, displayName } from "@/lib/members";
+import { addMonths, monthTitle } from "@/lib/schedule";
+import {
+  assignmentsForMonth,
+  WORK_WEEKDAY_LABELS,
+  WORK_WEEKDAYS,
+  type WorkWeekday,
+} from "@/lib/weekdayAssignments";
 import type { AccountType, Member, Role } from "@/lib/types";
 
 export function ManageView() {
@@ -32,7 +39,7 @@ export function ManageView() {
   }
 
   function changeRole(memberId: string, role: Role) {
-    report(setMemberRole(memberId, role), "役割を保存しました。管理者手当は翌月から変わります。");
+    report(setMemberRole(memberId, role), "役割を保存しました。");
   }
 
   function startEdit(member: Member) {
@@ -51,8 +58,10 @@ export function ManageView() {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加と削除、部屋、名前、振込先の口座を編集できます。管理者は2人までです。管理者にすると、備考、募集人数、代わりの担当登録ができます。管理者手当の5,000円は、ひとりずつ、変えた翌月から付きます。
+        住人の追加と削除、部屋、名前、振込先の口座を編集できます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。
       </p>
+
+      <WeekdayAssignmentSection />
 
       <form
         className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4"
@@ -297,5 +306,131 @@ function Status({ message }: { message: { text: string; ok: boolean } | null }) 
     >
       {message.text}
     </p>
+  );
+}
+
+function WeekdayAssignmentSection() {
+  const {
+    currentUser,
+    members,
+    today,
+    weekdayAssignments,
+    setWeekdayAssignments,
+    copyWeekdayAssignments,
+  } = useApp();
+  const target = addMonths(today.year, today.month, 1);
+  const saved = assignmentsForMonth(weekdayAssignments, target.year, target.month);
+  const [draft, setDraft] = useState<Record<number, string>>(() => {
+    const initial: Record<number, string> = {};
+    for (const item of saved) initial[item.weekday] = item.memberId;
+    return initial;
+  });
+  const [savedOnce, setSavedOnce] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+
+  const candidates = members.filter((member) => !member.office);
+  const canEdit = Boolean(currentUser?.role === "admin" || currentUser?.systemAdmin);
+
+  function pick(weekday: WorkWeekday, memberId: string) {
+    setDraft((current) => ({ ...current, [weekday]: memberId }));
+    setSavedOnce(false);
+  }
+
+  function save() {
+    const result = setWeekdayAssignments(
+      target.year,
+      target.month,
+      WORK_WEEKDAYS.map((weekday) => ({
+        weekday,
+        memberId: draft[weekday] || null,
+      })),
+    );
+    setMessage(
+      result.ok
+        ? { text: `${monthTitle(target.year, target.month)}の曜日担当を保存しました。`, ok: true }
+        : { text: result.reason, ok: false },
+    );
+    if (result.ok) setSavedOnce(true);
+  }
+
+  function copyPrevious() {
+    const result = copyWeekdayAssignments(target.year, target.month);
+    setMessage(
+      result.ok
+        ? { text: "前の月の曜日担当を写しました。内容を確認して保存してください。", ok: false }
+        : { text: result.reason, ok: false },
+    );
+    if (result.ok) {
+      const previous = addMonths(target.year, target.month, -1);
+      const copied = assignmentsForMonth(weekdayAssignments, previous.year, previous.month);
+      const next: Record<number, string> = {};
+      for (const item of copied) next[item.weekday] = item.memberId;
+      setDraft(next);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h3 className="text-xl font-bold text-stone-950">
+        翌月の曜日担当（{monthTitle(target.year, target.month)}）
+      </h3>
+      <p className="text-base leading-relaxed text-stone-700">
+        月末に、翌月の曜日ごとの担当者を選びます。選んだ曜日のすべての日に、その人が入ります。月ごとに選び直すので、来月は別の曜日に変えられます。すでに担当が決まっている日や、交代を募集している日は上書きしません。
+      </p>
+      {WORK_WEEKDAYS.map((weekday) => (
+        <label
+          key={weekday}
+          className="text-base font-bold text-stone-900"
+          htmlFor={`weekday-${weekday}`}
+        >
+          {WORK_WEEKDAY_LABELS[weekday]}
+          <select
+            id={`weekday-${weekday}`}
+            value={draft[weekday] ?? saved.find((item) => item.weekday === weekday)?.memberId ?? ""}
+            disabled={!canEdit}
+            onChange={(event) => pick(weekday, event.target.value)}
+            className="mt-1 h-14 w-full rounded-2xl border-2 border-stone-300 bg-white px-4 text-lg"
+          >
+            <option value="">まだ決めない</option>
+            {candidates.map((member) => (
+              <option key={member.id} value={member.id}>
+                {displayName(member)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ))}
+      {canEdit ? (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
+            onClick={save}
+          >
+            曜日担当を保存する
+          </button>
+          <button
+            type="button"
+            className="min-h-14 rounded-2xl border-2 border-stone-300 bg-white text-lg font-bold text-stone-900"
+            onClick={copyPrevious}
+          >
+            前の月の曜日担当を写す
+          </button>
+        </div>
+      ) : null}
+      {savedOnce ? (
+        <p className="text-base font-bold text-[#2a5646]" role="status">
+          保存しました。カレンダーに担当が入っています。
+        </p>
+      ) : null}
+      {message ? (
+        <p
+          className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </section>
   );
 }
