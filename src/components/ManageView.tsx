@@ -20,8 +20,11 @@ export function ManageView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRoom, setEditRoom] = useState("");
   const [editName, setEditName] = useState("");
-  /** 役割の変更と住人の削除だけ、システム管理者の操作です。 */
+  /** 役割の変更と住人の削除は、システム管理者とその代理人の操作です。 */
   const isSystemAdmin = Boolean(currentUser?.systemAdmin);
+  const canManageSystem = Boolean(
+    currentUser?.systemAdmin || currentUser?.deputySystemAdmin,
+  );
 
   function report(result: { ok: true } | { ok: false; reason: string }, success: string) {
     setMessage(result.ok ? { text: success, ok: true } : { text: result.reason, ok: false });
@@ -44,6 +47,8 @@ export function ManageView() {
       <p className="text-base leading-relaxed text-stone-700">
         住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。
       </p>
+
+      <DeputySection />
 
       <WeekdayAssignmentSection />
 
@@ -103,13 +108,16 @@ export function ManageView() {
                 {member.systemAdmin ? (
                   <p className="mt-1 text-base text-stone-700">システム管理者です。役割の変更と住人の削除ができます。</p>
                 ) : null}
+                {member.deputySystemAdmin ? (
+                  <p className="mt-1 text-base text-stone-700">システム管理代理人です。役割の変更と住人の削除ができます。</p>
+                ) : null}
                 {member.office ? (
                   <p className="mt-1 text-base text-stone-700">
                     報酬のCSVを保存するだけです。担当には入りません。
                   </p>
                 ) : null}
               </div>
-              {member.office || !isSystemAdmin ? null : (
+              {member.office || !canManageSystem ? null : (
                 <button
                   type="button"
                   className={`shrink-0 rounded-full px-3 py-1 text-sm font-bold ${
@@ -182,7 +190,7 @@ export function ManageView() {
                 >
                   編集
                 </button>
-                {member.systemAdmin || !isSystemAdmin ? null : (
+                {member.systemAdmin || !canManageSystem || (member.deputySystemAdmin && !isSystemAdmin) ? null : (
                   <button
                     type="button"
                     className="text-base font-bold text-red-800 underline"
@@ -215,6 +223,70 @@ function Status({ message }: { message: { text: string; ok: boolean } | null }) 
     >
       {message.text}
     </p>
+  );
+}
+
+function DeputySection() {
+  const { currentUser, members, setDeputy } = useApp();
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const systemAdmin = members.find((member) => member.systemAdmin);
+  const deputy = members.find((member) => member.deputySystemAdmin);
+  const candidates = members.filter((member) => !member.office && !member.systemAdmin);
+  const isSystemAdmin = Boolean(currentUser?.systemAdmin);
+
+  function change(value: string) {
+    const result = setDeputy(value || null);
+    setMessage(
+      result.ok
+        ? {
+            text: value
+              ? "システム管理代理人を保存しました。"
+              : "システム管理代理人を外しました。",
+            ok: true,
+          }
+        : { text: result.reason, ok: false },
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h3 className="text-xl font-bold text-stone-950">システム管理代理人</h3>
+      <p className="text-base leading-relaxed text-stone-700">
+        システム管理者
+        {systemAdmin ? `（${displayName(systemAdmin)}）` : ""}
+        の代理人です。代理人は1名までで、新しい人を選ぶと前の代理人は外れます。代理人は、役割の変更と住人の削除がシステム管理者と同じようにできます。ただし、システム管理者本人の削除と、代理人そのものの指定・変更・解除はできません。
+      </p>
+      {isSystemAdmin ? (
+        <label className="text-base font-bold text-stone-900" htmlFor="deputy-select">
+          代理人を選ぶ
+          <select
+            id="deputy-select"
+            value={deputy?.id ?? ""}
+            onChange={(event) => change(event.target.value)}
+            className="mt-1 h-14 w-full rounded-2xl border-2 border-stone-300 bg-white px-4 text-lg"
+          >
+            <option value="">代理人を外す</option>
+            {candidates.map((member) => (
+              <option key={member.id} value={member.id}>
+                {displayName(member)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p className="text-base leading-relaxed text-stone-700">
+          いまの代理人：{deputy ? displayName(deputy) : "指定されていません"}
+        </p>
+      )}
+      {message ? (
+        <p
+          className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
