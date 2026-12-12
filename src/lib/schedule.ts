@@ -130,21 +130,23 @@ export function defaultRecord(): ShiftRecord {
 }
 
 export function normalizeRecord(record: ShiftRecord): ShiftRecord {
-  // 旧データに2枠目が残っていても、1枠にそろえる（2人体制は設けない）。
+  const capacity: 1 | 2 = record.capacity === 2 ? 2 : 1;
   const source = Array.isArray(record.slots) ? record.slots : [];
-  const slot = source[0];
-  const assigneeId = slot?.assigneeId ?? null;
+  const slots: ShiftSlot[] = [];
+  for (let index = 0; index < capacity; index += 1) {
+    const slot = source[index];
+    const assigneeId = slot?.assigneeId ?? null;
+    slots.push({
+      assigneeId,
+      seekingReplacement: Boolean(assigneeId && slot?.seekingReplacement),
+    });
+  }
   return {
-    capacity: 1,
+    capacity,
     note: record.note?.trim() ?? "",
     handover: record.handover?.trim() ?? "",
     afternoonAttendance: Boolean(record.afternoonAttendance),
-    slots: [
-      {
-        assigneeId,
-        seekingReplacement: Boolean(assigneeId && slot?.seekingReplacement),
-      },
-    ],
+    slots,
   };
 }
 

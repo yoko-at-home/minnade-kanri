@@ -156,7 +156,9 @@ export function ShiftModal({
                   (!slot.assigneeId || slot.seekingReplacement);
                 return (
                   <div key={slotKey} className="rounded-2xl border-2 border-[#efe3d4] bg-white p-4">
-                    <p className="text-base font-bold text-stone-700">この日の担当</p>
+                    <p className="text-base font-bold text-stone-700">
+                      {day.capacity === 2 ? `${index + 1}枠目` : "この日の担当"}
+                    </p>
                     <p className="mt-1 text-xl font-bold text-stone-950">
                       {member ? displayName(member) : "空き枠（募集中）"}
                     </p>
@@ -201,6 +203,24 @@ export function ShiftModal({
                 );
               })}
             </section>
+
+            {app.currentUser && !app.currentUser.office && !locked ? (
+              <section className="rounded-2xl bg-white p-4">
+                <SwitchRow
+                  label="複数名で担当する（2名体制・台風の翌日など）"
+                  pressed={day.capacity === 2}
+                  onClick={() =>
+                    report(
+                      app.setCapacity(dateKey, day.capacity === 2 ? 1 : 2),
+                      day.capacity === 2 ? "募集を1名に戻しました" : "募集を2名にしました",
+                    )
+                  }
+                />
+                <p className="mt-2 text-base leading-relaxed text-stone-700">
+                  2名にすると、もう1枠の空きが増えます。2枠目に担当者がいる間は1名に戻せません。
+                </p>
+              </section>
+            ) : null}
 
             {mine && !locked ? (
               <section className="rounded-2xl bg-white p-4">

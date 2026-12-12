@@ -84,12 +84,18 @@ export function applyWeekdayAssignments(
     const slot = current?.slots[0];
     // 担当済み・交代募集中の日は、そのまま残す。
     if (slot?.assigneeId || slot?.seekingReplacement) continue;
+    // 2枠目の状態はそのまま残し、1枠目だけ曜日担当で埋める。
+    const slots = current?.slots?.length
+      ? current.slots.map((item, index) =>
+          index === 0 ? { assigneeId: memberId, seekingReplacement: false } : item,
+        )
+      : [{ assigneeId: memberId, seekingReplacement: false }];
     next[dateKey] = {
-      capacity: 1,
+      capacity: current?.capacity === 2 ? 2 : 1,
       note: current?.note ?? "",
       handover: current?.handover ?? "",
       afternoonAttendance: current?.afternoonAttendance ?? false,
-      slots: [{ assigneeId: memberId, seekingReplacement: false }],
+      slots,
     };
   }
   return next;

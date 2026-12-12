@@ -36,9 +36,9 @@ export type ShiftSlot = {
   seekingReplacement: boolean;
 };
 
-/** 1日1枠。2人体制は設けない（issue #1）。 */
+/** 1日1枠が基本。台風の翌日など必要な日は、誰でも2枠（複数名体制）にできる。 */
 export type ShiftRecord = {
-  capacity: 1;
+  capacity: 1 | 2;
   note: string;
   handover: string;
   /** 午後の立会いあり。その日の担当者に＋5,000円。清掃は簡略化する。 */

@@ -93,6 +93,8 @@ type AppContextValue = {
   setHandover: (dateKey: string, text: string) => ActionResult;
   setNote: (dateKey: string, text: string) => ActionResult;
   setAfternoonAttendance: (dateKey: string, value: boolean) => ActionResult;
+  /** 募集人数を1名と2名で切り替える。全員（管理者かどうかを問わない）が使える。 */
+  setCapacity: (dateKey: string, capacity: 1 | 2) => ActionResult;
   setWeekdayAssignments: (
     year: number,
     month: number,
@@ -486,6 +488,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...record,
           afternoonAttendance: value,
         }));
+        return success;
+      },
+      setCapacity(dateKey, capacity) {
+        const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
+        if (blocked) return blocked;
+        if (!currentUser) return { ok: false, reason: "先に本人を選んでください。" };
+        if (currentUser.office) {
+          return { ok: false, reason: "管理会社の担当は、人数を変えられません。" };
+        }
+        const day = dayFrom(dateKey, shifts);
+        if (capacity === 1 && day.slots[1]?.assigneeId) {
+          return {
+            ok: false,
+            reason: "2枠目に担当者がいるため、1名には戻せません。先に2枠目を空き枠にしてください。",
+          };
+        }
+        replaceShift(dateKey, (record) => {
+          if (capacity === 2) {
+            return {
+              ...record,
+              capacity: 2,
+              slots:
+                record.slots.length >= 2
+                  ? record.slots.slice(0, 2)
+                  : [...record.slots, { assigneeId: null, seekingReplacement: false }],
+            };
+          }
+          return {
+            ...record,
+            capacity: 1,
+            slots: [record.slots[0] ?? { assigneeId: null, seekingReplacement: false }],
+          };
+        });
         return success;
       },
       setWeekdayAssignments(year, month, assignments) {
