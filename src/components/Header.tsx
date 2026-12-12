@@ -23,9 +23,11 @@ export function Header() {
                 ? "システム管理者として見ています"
                 : currentUser.deputySystemAdmin
                   ? "システム管理代理人として見ています"
-                  : currentUser.role === "admin"
-                    ? "管理者として見ています"
-                    : "住人として見ています"}
+                  : currentUser.boardOfficer
+                    ? "理事会役員として見ています"
+                    : currentUser.role === "admin"
+                      ? "管理者として見ています"
+                      : "住人として見ています"}
           </p>
         </div>
       </div>

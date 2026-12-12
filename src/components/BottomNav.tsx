@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 /** 「管理」はログイン中の全員に表示する。 */
 const items = [
   { href: "/", label: "カレンダー", icon: CalendarDays },
-  { href: "/summary", label: "報酬集計", icon: Wallet },
+  { href: "/summary", label: "集計", icon: Wallet },
   { href: "/manage", label: "管理", icon: Shield },
 ];
 
