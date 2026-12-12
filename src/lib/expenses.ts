@@ -29,6 +29,9 @@ export type MonthlyApprover = {
   memberId: string;
 };
 
+/** 立て替え承認担当者の報酬（月額）。その月の承認担当が決まっている月だけ、月の合計に含める。 */
+export const APPROVER_PAY = 3000;
+
 export function expenseStatusLabel(status: ExpenseStatus): string {
   if (status === "approved") return "承認済み";
   if (status === "settled") return "精算済み";

@@ -86,6 +86,10 @@ export type ConfirmedMonth = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
+  /** 確定した時点の、その月の立て替え承認担当者のメンバーID。決まっていなかった月はnull。 */
+  approverMemberId: string | null;
+  /** 確定した時点の、立て替え承認担当者の報酬。決まっていなかった月は0円。 */
+  approverPay: number;
 };
 
 export type StoredState = {

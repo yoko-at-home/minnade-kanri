@@ -33,6 +33,10 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
       pay: row.pay,
       adminAtConfirm: row.adminAtConfirm,
     })),
+    // 承認担当者の報酬が入る前の確定データには、決まっていなかったものとして扱う。
+    approverMemberId:
+      typeof month.approverMemberId === "string" ? month.approverMemberId : null,
+    approverPay: typeof month.approverPay === "number" ? month.approverPay : 0,
   }));
 }
 
@@ -42,8 +46,9 @@ export function buildConfirmedMonth(
   confirmedOn: string,
   days: ShiftDay[],
   members: Member[],
+  approverMemberId?: string | null,
 ): ConfirmedMonth {
-  const summary = summarizeMonth(days, null, members);
+  const summary = summarizeMonth(days, null, members, approverMemberId);
   const rows = members.map((member) => {
     const row = summary.members.find((item) => item.memberId === member.id);
     return {
@@ -68,6 +73,8 @@ export function buildConfirmedMonth(
     seekingSlots: summary.seekingSlots,
     confirmedPay: summary.confirmedPay,
     potentialPay: summary.potentialPay,
+    approverMemberId: summary.approverMemberId,
+    approverPay: summary.approverPay,
   };
 }
 
@@ -79,6 +86,8 @@ export function summaryFromConfirmed(confirmed: ConfirmedMonth): MonthSummary {
     seekingSlots: confirmed.seekingSlots,
     confirmedPay: confirmed.confirmedPay,
     potentialPay: confirmed.potentialPay,
+    approverPay: confirmed.approverPay ?? 0,
+    approverMemberId: confirmed.approverMemberId ?? null,
     members: confirmed.rows.map((row) => ({
       memberId: row.memberId,
       count: row.count,

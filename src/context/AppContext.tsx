@@ -266,12 +266,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, reason: "この月の報酬は、すでに確定しています。" };
         }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
+        // 確定した時点の承認担当者と報酬を、確定の記録に残す。
+        const approver = approverForMonth(monthlyApprovers, year, month);
         const snapshot = buildConfirmedMonth(
           year,
           month,
           clock.dateKey,
           days,
           members.filter((member) => !member.office),
+          approver?.memberId ?? null,
         );
         updateStore((current) => ({
           ...current,

@@ -1,3 +1,4 @@
+import { APPROVER_PAY } from "@/lib/expenses";
 import {
   AFTERNOON_ATTENDANCE_BONUS,
   dayPay,
@@ -23,6 +24,10 @@ export type MonthSummary = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
+  /** その月の立て替え承認担当者の報酬。承認担当が決まっていない月は0円。 */
+  approverPay: number;
+  /** その月の立て替え承認担当者のメンバーID。決まっていない月はnull。 */
+  approverMemberId: string | null;
   members: MemberSummary[];
   simulation: {
     extraPay: number;
@@ -65,6 +70,7 @@ export function summarizeMonth(
   days: ShiftDay[],
   userId: string | null,
   members: Member[],
+  approverMemberId?: string | null,
 ): MonthSummary {
   const workDays = days.filter((day) => day.garbageType !== "off");
   const totals = new Map<string, MemberSummary>();
@@ -151,6 +157,8 @@ export function summarizeMonth(
     seekingSlots,
     confirmedPay,
     potentialPay,
+    approverPay: approverMemberId ? APPROVER_PAY : 0,
+    approverMemberId: approverMemberId ?? null,
     members: listed,
     simulation: { extraPay, extraCount, swapCount },
   };
@@ -182,11 +190,20 @@ export function summaryCsv(
   const count = rows.reduce((sum, row) => sum + Number(row[2]), 0);
   const afternoonTotal = rows.reduce((sum, row) => sum + Number(row[4]), 0);
   const payTotal = rows.reduce((sum, row) => sum + Number(row[5]), 0);
+  // 承認担当者の報酬は部屋ごとの報酬とは別の行にして、最後に月の合計を出す。
+  const approverMember = summary.approverMemberId
+    ? members.find((member) => member.id === summary.approverMemberId)
+    : undefined;
+  const approverName = approverMember
+    ? `${approverMember.room} ${approverMember.name}`
+    : "決まっていません";
   const lines = [
     ["対象月", monthTitle(year, month), "", "", "", ""],
     ["部屋", "名前", "担当回数", "午後立会い回数", "午後立会い加算", "報酬"],
     ...rows,
     ["合計", "", String(count), "", String(afternoonTotal), String(payTotal)],
+    ["立て替え承認担当者の報酬", approverName, "", "", "", String(summary.approverPay)],
+    ["月の合計", "", "", "", "", String(payTotal + summary.approverPay)],
   ];
   return lines.map((line) => line.map(csvCell).join(",")).join("\r\n");
 }
