@@ -7,6 +7,8 @@ export type MemberProfile = {
   name: string;
   /** 役割の変更と住人の削除ができる人。住人の追加では付かない。 */
   systemAdmin: boolean;
+  /** システム管理代理人。システム管理者と同じ権限を持つのは1名だけ。 */
+  deputySystemAdmin: boolean;
   /** 管理会社の担当。CSVのダウンロードだけができ、担当には入らない。 */
   office: boolean;
 };

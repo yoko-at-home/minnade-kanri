@@ -8,6 +8,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     room: "306",
     name: "岩崎",
     systemAdmin: true,
+    deputySystemAdmin: false,
     office: false,
   },
   {
@@ -15,6 +16,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     room: "309",
     name: "船本",
     systemAdmin: false,
+    deputySystemAdmin: false,
     office: false,
   },
   {
@@ -22,6 +24,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     room: "20x",
     name: "▲▲",
     systemAdmin: false,
+    deputySystemAdmin: false,
     office: false,
   },
   {
@@ -29,6 +32,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     room: "505",
     name: "松谷",
     systemAdmin: false,
+    deputySystemAdmin: false,
     office: false,
   },
   {
@@ -36,6 +40,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     room: "管理会社",
     name: "担当",
     systemAdmin: false,
+    deputySystemAdmin: false,
     office: true,
   },
 ];
@@ -84,6 +89,7 @@ export function normalizeRoster(value: unknown): MemberProfile[] {
       room: entry.room.trim().slice(0, 10),
       name: entry.name.trim().slice(0, 20),
       systemAdmin: fallback?.systemAdmin ?? false,
+      deputySystemAdmin: typeof entry.deputySystemAdmin === "boolean" ? entry.deputySystemAdmin : false,
       office: fallback?.office ?? false,
     });
   }
@@ -151,6 +157,7 @@ export function memberLabel(member: Member): string {
   if (member.office) return "管理会社";
   const marks: string[] = [];
   if (member.systemAdmin) marks.push("システム管理者");
+  if (member.deputySystemAdmin) marks.push("システム管理代理人");
   if (member.role === "admin") marks.push("管理者");
   if (marks.length === 0) return displayName(member);
   return `${displayName(member)}（${marks.join("・")}）`;

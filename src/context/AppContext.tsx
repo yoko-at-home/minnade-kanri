@@ -70,6 +70,8 @@ type AppContextValue = {
   currentUser: Member | null;
   members: Member[];
   setMemberRole: (memberId: string, role: Role) => ActionResult;
+  /** システム管理代理人を1名指定する。nullで外す。システム管理者だけが使える。 */
+  setDeputy: (memberId: string | null) => ActionResult;
   addMember: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
@@ -193,6 +195,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const currentUser = members.find((member) => member.id === currentUserId) ?? null;
     const memberById = (id: string | null | undefined) =>
       members.find((member) => member.id === id);
+    /** システム管理者と、その代理人だけが持つ権限。 */
+    const hasSystemPower = (member: Member | null | undefined) =>
+      Boolean(member?.systemAdmin || member?.deputySystemAdmin);
 
     const requireWorkDay = (dateKey: string): ActionResult | null => {
       if (garbageTypeOf(parseDateKey(dateKey)) === "off") {
@@ -245,8 +250,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return Boolean(findConfirmedMonth(confirmedMonths, year, month));
       },
       setMemberRole(memberId, role) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "役割を変えられるのはシステム管理者です。" };
+        if (!hasSystemPower(currentUser)) {
+          return { ok: false, reason: "役割を変えられるのはシステム管理者と代理人です。" };
         }
         const target = memberById(memberId);
         if (!target) {
@@ -289,6 +294,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               room: room.trim(),
               name: name.trim(),
               systemAdmin: false,
+              deputySystemAdmin: false,
               office: false,
             },
           ],
@@ -319,13 +325,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         return success;
       },
-      removeMember(memberId) {
+      setDeputy(memberId) {
         if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "住人を削除できるのはシステム管理者です。" };
+          return { ok: false, reason: "システム管理代理人を決められるのはシステム管理者です。" };
+        }
+        if (memberId) {
+          const target = memberById(memberId);
+          if (!target) return { ok: false, reason: "メンバーが見つかりません。" };
+          if (target.office) {
+            return { ok: false, reason: "管理会社の担当は、代理人にはできません。" };
+          }
+          if (target.systemAdmin) {
+            return { ok: false, reason: "システム管理者は、すでに管理者です。" };
+          }
+        }
+        updateStore((current) => ({
+          ...current,
+          roster: current.roster.map((entry) => ({
+            ...entry,
+            deputySystemAdmin: entry.id === memberId,
+          })),
+        }));
+        return success;
+      },
+      removeMember(memberId) {
+        if (!hasSystemPower(currentUser)) {
+          return { ok: false, reason: "住人を削除できるのはシステム管理者と代理人です。" };
         }
         const member = memberById(memberId);
         if (!member) return { ok: false, reason: "メンバーが見つかりません。" };
         if (member.systemAdmin) return { ok: false, reason: "システム管理者は削除できません。" };
+        if (member.deputySystemAdmin && !currentUser?.systemAdmin) {
+          return { ok: false, reason: "システム管理代理人は、システム管理者だけが削除できます。" };
+        }
         if (member.office) return { ok: false, reason: "管理会社の担当は削除できません。" };
         updateStore((current) => {
           const roles = { ...current.roles };
