@@ -14,11 +14,18 @@ const items = [
 ];
 
 /**
- * 理事会役員と管理会社の担当の下のボタンは、報酬集計 / 経費精算 / 設定の3つ。
- * カレンダーと管理は出さない。管理の代わりに設定（メールアドレスだけ）を出す。
+ * 理事会役員の下のボタンは、報酬集計 / 設定の2つ。経費精算は出さない
+ * （役員は経費と関係がないため）。カレンダーと管理も出さない。
+ * 管理の代わりに設定（メールアドレスだけ）を出す。
+ * 管理会社の担当の下のボタンは、報酬集計 / 経費精算 / 設定の3つ。
  * システム管理者は、役員の枠を持っていても全員のボタンを使う。
  */
 const officerItems = [
+  { href: "/summary", label: "報酬集計", icon: Wallet },
+  { href: "/settings", label: "設定", icon: Settings },
+];
+
+const officeItems = [
   { href: "/summary", label: "報酬集計", icon: Wallet },
   { href: "/expenses", label: "経費精算", icon: Receipt },
   { href: "/settings", label: "設定", icon: Settings },
@@ -27,14 +34,21 @@ const officerItems = [
 export function BottomNav() {
   const pathname = usePathname();
   const { currentUser } = useApp();
-  const limitedNav = Boolean(
-    (currentUser?.boardOfficer || currentUser?.office) && !currentUser?.systemAdmin,
-  );
-  const visible = limitedNav ? officerItems : items;
+  const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
+  const isOffice = Boolean(currentUser?.office && !currentUser?.systemAdmin);
+  const visible = isOfficer ? officerItems : isOffice ? officeItems : items;
 
   return (
     <nav className="sticky bottom-0 z-20 border-t border-[#efe3d4] bg-white pb-[env(safe-area-inset-bottom)]">
-      <ul className={visible.length > 3 ? "grid grid-cols-4" : "grid grid-cols-3"}>
+      <ul
+        className={
+          visible.length > 3
+            ? "grid grid-cols-4"
+            : visible.length === 2
+              ? "grid grid-cols-2"
+              : "grid grid-cols-3"
+        }
+      >
         {visible.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
