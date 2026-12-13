@@ -82,11 +82,7 @@ type AppContextValue = {
   setMemberRole: (memberId: string, role: Role) => ActionResult;
   /** システム管理代理人を1名指定する。nullで外す。システム管理者だけが使える。 */
   setDeputy: (memberId: string | null) => ActionResult;
-  /** 理事会役員にする・外す。システム管理者だけが使える。 */
-  setBoardOfficer: (memberId: string, value: boolean) => ActionResult;
   addMember: (room: string, name: string) => ActionResult;
-  /** 理事会役員を別に1名追加する。部屋は空欄のとき「理事会」になる。システム管理者だけが使える。 */
-  addBoardOfficer: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
   weekdayAssignments: WeekdayAssignment[];
@@ -258,10 +254,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return null;
     };
 
-    /** 承認できる人：システム管理者と理事会役員。承認する人は役員同士で決める（アプリでは決めない）。 */
+    /** 稼働日の承認ができる人：システム管理者と理事会役員。承認する人は役員同士で決める（アプリでは決めない）。 */
     const canApproveMonth = (): ActionResult | null => {
       if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
         return { ok: false, reason: "承認できるのはシステム管理者と理事会役員です。" };
+      }
+      return null;
+    };
+
+    /** 経費の承認ができる人：申請者以外の管理人（理事会役員と管理会社はできない）。 */
+    const canApproveExpense = (): ActionResult | null => {
+      if (!currentUser || currentUser.office || currentUser.boardOfficer) {
+        return { ok: false, reason: "承認できるのは、申請者以外の管理人です。" };
       }
       return null;
     };
@@ -297,7 +301,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       approveExpensesMonth(year, month) {
-        const allowed = canApproveMonth();
+        const allowed = canApproveExpense();
         if (allowed) return allowed;
         if (findConfirmedMonth(confirmedMonths, year, month)) {
           return { ok: false, reason: "この月はすでに確定しています。" };
@@ -311,10 +315,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (pending.length === 0) {
           return { ok: false, reason: "承認する申請がありません。" };
         }
+        // 自分の申請は承認できないので、まとめ承認の対象から外す。
+        const approvable = pending.filter((item) => item.submittedBy !== currentUser?.id);
+        if (approvable.length === 0) {
+          return {
+            ok: false,
+            reason: "この月の未承認は、すべて自分の申請です。ほかの管理人に承認してもらってください。",
+          };
+        }
+        const approvableIds = new Set(approvable.map((item) => item.id));
         updateStore((current) => ({
           ...current,
           expenses: normalizeExpenses(current.expenses).map((item) =>
-            item.year === year && item.month === month && item.status === "submitted"
+            approvableIds.has(item.id)
               ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn: clock.dateKey }
               : item,
           ),
@@ -352,10 +365,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, reason: "この月の報酬は、すでに確定しています。" };
         }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
-        // 確定した時点の承認報酬を、確定の記録に残す（承認ボタンを押した人に1件3,000円）。
+        // 確定した時点の承認報酬を、確定の記録に残す（稼働日の承認ボタンを押した人に1件3,000円。経費の承認に報酬はない）。
         const approverRewards = approvalRewardsForMonth(
           normalizeMonthlyApprovals(workdayApprovals),
-          normalizeMonthlyApprovals(expenseApprovals),
           year,
           month,
         );
@@ -398,7 +410,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!alreadyAdmin && adminCount >= ADMIN_LIMIT) {
             return {
               ok: false,
-              reason: "管理者は2人までです。先にどちらかを住人に戻してください。",
+              reason: "管理者は2人までです。先にどちらかを管理人に戻してください。",
             };
           }
         }
@@ -427,34 +439,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               systemAdmin: false,
               deputySystemAdmin: false,
               boardOfficer: false,
-              office: false,
-            },
-          ],
-          roles: { ...current.roles, [id]: "resident" },
-        }));
-        return success;
-      },
-      addBoardOfficer(room, name) {
-        // 理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加する。
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "理事会役員を追加できるのはシステム管理者です。" };
-        }
-        const roomText = room.trim() || "理事会";
-        const reason = profileError({ room: roomText, name }, roster, undefined, true);
-        if (reason) return { ok: false, reason };
-        const id = `officer-${crypto.randomUUID()}`;
-        updateStore((current) => ({
-          ...current,
-          roster: [
-            ...current.roster,
-            {
-              id,
-              room: roomText,
-              name: name.trim(),
-              email: "",
-              systemAdmin: false,
-              deputySystemAdmin: false,
-              boardOfficer: true,
               office: false,
             },
           ],
@@ -508,23 +492,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...entry,
             deputySystemAdmin: entry.id === memberId,
           })),
-        }));
-        return success;
-      },
-      setBoardOfficer(memberId, value) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "理事会役員を決められるのはシステム管理者です。" };
-        }
-        const target = memberById(memberId);
-        if (!target) return { ok: false, reason: "メンバーが見つかりません。" };
-        if (target.office) {
-          return { ok: false, reason: "管理会社の担当は、理事会役員にはできません。" };
-        }
-        updateStore((current) => ({
-          ...current,
-          roster: current.roster.map((entry) =>
-            entry.id === memberId ? { ...entry, boardOfficer: value } : entry,
-          ),
         }));
         return success;
       },
@@ -592,8 +559,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (expense.status !== "submitted") {
           return { ok: false, reason: "この申請は、すでに承認済みか精算済みです。" };
         }
-        if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
-          return { ok: false, reason: "承認できるのはシステム管理者と理事会役員です。" };
+        const allowed = canApproveExpense();
+        if (allowed) return allowed;
+        if (expense.submittedBy === currentUser?.id) {
+          return { ok: false, reason: "自分の申請は承認できません。ほかの管理人に承認してもらってください。" };
         }
         updateStore((current) => ({
           ...current,
@@ -626,7 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       removeMember(memberId) {
         if (!hasSystemPower(currentUser)) {
-          return { ok: false, reason: "住人を削除できるのはシステム管理者と代理人です。" };
+          return { ok: false, reason: "管理人を削除できるのはシステム管理者と代理人です。" };
         }
         const member = memberById(memberId);
         if (!member) return { ok: false, reason: "メンバーが見つかりません。" };

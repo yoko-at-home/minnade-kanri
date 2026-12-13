@@ -36,7 +36,7 @@ export function LoginScreen() {
 
         <section className="rounded-3xl border border-[#efe3d4] bg-white p-5">
           <p className="text-lg leading-relaxed text-stone-900">
-            ゴミ出しや立ち会いの担当を、住人で分け合うための画面です。まず合言葉を入れて、自分の部屋を選んでください。
+            ゴミ出しや立ち会いの担当を、管理人で分け合うための画面です。まず合言葉を入れて、自分の部屋を選んでください。
           </p>
           <form
             className="mt-5 flex flex-col gap-3"

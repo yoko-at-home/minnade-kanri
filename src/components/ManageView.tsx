@@ -15,22 +15,20 @@ import {
 import type { Member } from "@/lib/types";
 
 export function ManageView() {
-  const { currentUser, members, setBoardOfficer, addMember, addBoardOfficer, updateMember, removeMember } = useApp();
+  const { currentUser, members, addMember, updateMember, removeMember } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [room, setRoom] = useState("");
   const [name, setName] = useState("");
-  const [officerRoom, setOfficerRoom] = useState("");
-  const [officerName, setOfficerName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRoom, setEditRoom] = useState("");
   const [editName, setEditName] = useState("");
-  /** 役割の変更と住人の削除は、システム管理者とその代理人の操作です。 */
+  /** 管理人の削除は、システム管理者とその代理人の操作です。 */
   const isSystemAdmin = Boolean(currentUser?.systemAdmin);
   // 理事会役員と管理会社の担当は管理画面を使えない（システム管理者は除く）。メールアドレスの設定は「設定」タブでする。
   if ((currentUser?.boardOfficer || currentUser?.office) && !currentUser?.systemAdmin) {
     return (
       <div className="flex flex-col gap-4">
-        <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
+        <h2 className="text-2xl font-bold text-stone-950">管理人の管理</h2>
         <p className="rounded-2xl bg-white px-4 py-6 text-lg leading-relaxed text-stone-800">
           {currentUser?.office
             ? "管理会社の担当は、管理画面を使えません。メールアドレスの設定は「設定」タブでできます。"
@@ -62,9 +60,9 @@ export function ManageView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
+      <h2 className="text-2xl font-bold text-stone-950">管理人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。住人の削除は、システム管理者と代理人ができます。理事会役員以外は全員管理人です。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加します。自分のメールアドレスは、下の「自分のメールアドレス」で登録・変更できます。
+        管理人の追加、部屋と名前の編集、翌月の曜日担当ができます。管理人の削除は、システム管理者と代理人ができます。理事会役員以外は全員管理人です。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は管理人ではないので、ここでは追加しません。役員は理事長・監事・会計の3名で、名前と部屋は「編集」で直してください。自分のメールアドレスは、下の「自分のメールアドレス」で登録・変更できます。
       </p>
 
       <EmailSettingsSection key={currentUser?.id ?? "none"} />
@@ -78,14 +76,14 @@ export function ManageView() {
         onSubmit={(event) => {
           event.preventDefault();
           const result = addMember(room, name);
-          report(result, "住人を追加しました");
+          report(result, "管理人を追加しました");
           if (result.ok) {
             setRoom("");
             setName("");
           }
         }}
       >
-        <h3 className="text-xl font-bold text-stone-950">住人を追加</h3>
+        <h3 className="text-xl font-bold text-stone-950">管理人を追加</h3>
         <label className="text-base font-bold text-stone-900" htmlFor="new-room">
           部屋
         </label>
@@ -115,54 +113,6 @@ export function ManageView() {
         {editingId ? null : <Status message={message} />}
       </form>
 
-      {isSystemAdmin ? (
-        <form
-          className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const result = addBoardOfficer(officerRoom, officerName);
-            report(result, "理事会役員を追加しました");
-            if (result.ok) {
-              setOfficerRoom("");
-              setOfficerName("");
-            }
-          }}
-        >
-          <h3 className="text-xl font-bold text-stone-950">理事会役員を追加</h3>
-          <p className="text-base leading-relaxed text-stone-700">
-            理事会役員は管理人ではないので、住人の追加とは別にここで追加します。役員は担当には入らず、労働報酬もありません。部屋がなければ空欄のままで「理事会」になります。見本で入っている理事長・監事・会計は、名前と部屋をあとから直してください。
-          </p>
-          <label className="text-base font-bold text-stone-900" htmlFor="new-officer-room">
-            部屋（空欄のときは「理事会」）
-          </label>
-          <input
-            id="new-officer-room"
-            value={officerRoom}
-            onChange={(event) => setOfficerRoom(event.target.value)}
-            autoComplete="off"
-            placeholder="理事会"
-            className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-          />
-          <label className="text-base font-bold text-stone-900" htmlFor="new-officer-name">
-            名前（役職でも可）
-          </label>
-          <input
-            id="new-officer-name"
-            value={officerName}
-            onChange={(event) => setOfficerName(event.target.value)}
-            autoComplete="off"
-            placeholder="例：理事長"
-            className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
-          />
-          <button
-            type="submit"
-            className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
-          >
-            役員を追加する
-          </button>
-        </form>
-      ) : null}
-
       {members.map((member) => {
         const isAdmin = member.role === "admin";
         const editing = editingId === member.id;
@@ -178,16 +128,16 @@ export function ManageView() {
                       ? "理事会役員"
                       : isAdmin
                         ? "管理者"
-                        : "住人"}
+                        : "管理人"}
                 </p>
                 {member.systemAdmin ? (
-                  <p className="mt-1 text-base text-stone-700">システム管理者です。住人の削除ができます。</p>
+                  <p className="mt-1 text-base text-stone-700">システム管理者です。管理人の削除ができます。</p>
                 ) : null}
                 {member.deputySystemAdmin ? (
-                  <p className="mt-1 text-base text-stone-700">システム管理代理人です。住人の削除ができます。</p>
+                  <p className="mt-1 text-base text-stone-700">システム管理代理人です。管理人の削除ができます。</p>
                 ) : null}
                 {member.boardOfficer ? (
-                  <p className="mt-1 text-base text-stone-700">理事会役員です。立て替え経費と稼働日の承認ができます。確定はできません。</p>
+                  <p className="mt-1 text-base text-stone-700">理事会役員です。稼働日の承認ができます。経費の承認はしません。確定はできません。</p>
                 ) : null}
                 <p className="mt-1 text-base text-stone-700">
                   メールアドレス：{member.email || "未登録"}
@@ -208,7 +158,7 @@ export function ManageView() {
                     room: editRoom,
                     name: editName,
                   });
-                  report(result, "住人を保存しました");
+                  report(result, "管理人を保存しました");
                   if (result.ok) setEditingId(null);
                 }}
               >
@@ -258,17 +208,6 @@ export function ManageView() {
                 >
                   編集
                 </button>
-                {member.systemAdmin || !isSystemAdmin || member.boardOfficer ? null : (
-                  <button
-                    type="button"
-                    className="text-base font-bold text-[#4a6890] underline"
-                    onClick={() =>
-                      report(setBoardOfficer(member.id, true), "理事会役員にしました。")
-                    }
-                  >
-                    理事会役員にする
-                  </button>
-                )}
                 {member.systemAdmin || !canManageSystem || (member.deputySystemAdmin && !isSystemAdmin) ? null : (
                   <button
                     type="button"
@@ -278,7 +217,7 @@ export function ManageView() {
                         `${displayName(member)} を削除します。この人の担当は空き枠に戻ります。`,
                       );
                       if (!agreed) return;
-                      report(removeMember(member.id), "住人を削除しました");
+                      report(removeMember(member.id), "管理人を削除しました");
                     }}
                   >
                     削除
@@ -337,7 +276,7 @@ function DeputySection() {
       <p className="text-base leading-relaxed text-stone-700">
         システム管理者
         {systemAdmin ? `（${displayName(systemAdmin)}）` : ""}
-        の代理人です。代理人は1名までで、新しい人を選ぶと前の代理人は外れます。代理人は、住人の削除がシステム管理者と同じようにできます。ただし、システム管理者本人の削除と、代理人そのものの指定・変更・解除はできません。
+        の代理人です。代理人は1名までで、新しい人を選ぶと前の代理人は外れます。代理人は、管理人の削除がシステム管理者と同じようにできます。ただし、システム管理者本人の削除と、代理人そのものの指定・変更・解除はできません。
       </p>
       {isSystemAdmin ? (
         <label className="text-base font-bold text-stone-900" htmlFor="deputy-select">

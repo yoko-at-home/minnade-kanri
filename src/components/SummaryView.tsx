@@ -35,14 +35,12 @@ export function SummaryView() {
     confirmedMonths,
     confirmMonth,
     workdayApprovals,
-    expenseApprovals,
   } = useApp();
   const monthDays = shiftsForMonth(view.year, view.month);
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
-  // その月の承認報酬（承認ボタンを押した人に1件3,000円）。確定した月は確定の記録のものを使う。
+  // その月の承認報酬（稼働日の承認ボタンを押した人に1件3,000円。経費の承認に報酬はない）。確定した月は確定の記録のものを使う。
   const liveApproverRewards = approvalRewardsForMonth(
     workdayApprovals,
-    expenseApprovals,
     view.year,
     view.month,
   );
@@ -137,7 +135,7 @@ export function SummaryView() {
           ? "管理会社は、全員の報酬が入ったファイルを保存します。"
           : seesEveryone
             ? "管理者、システム管理者、理事会役員は、全員の報酬が入ったファイルを保存します。"
-            : "住人は、自分の行だけを保存します。"}
+            : "管理人は、自分の行だけを保存します。"}
       </p>
       {office ? null : canConfirm ? (
         <ConfirmReward
@@ -175,9 +173,9 @@ export function SummaryView() {
                   key={`${reward.kind}-${reward.memberId}`}
                   className="mt-3 text-base leading-relaxed text-stone-800"
                 >
-                  承認報酬（{reward.kind === "workday" ? "稼働日" : "経費"}）{" "}
+                  承認報酬（稼働日）{" "}
                   {formatYen(reward.amount)}
-                  {member ? `（${displayName(member)}）` : "（削除された住人）"}
+                  {member ? `（${displayName(member)}）` : "（削除された管理人）"}
                 </p>
               );
             })}
@@ -361,7 +359,7 @@ function WorkdayApprovalSection({
       {approval ? (
         <p className="text-base font-bold text-[#2a5646]" role="status">
           {monthTitle(view.year, view.month)}分は
-          {approvedBy ? displayName(approvedBy) : "削除された住人"}さんが
+          {approvedBy ? displayName(approvedBy) : "削除された管理人"}さんが
           {approval.approvedOn
             ? formatLongDate(parseDateKey(approval.approvedOn))
             : ""}

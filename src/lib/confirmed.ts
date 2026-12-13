@@ -32,7 +32,7 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
     seekingSlots: month.seekingSlots,
     confirmedPay: month.confirmedPay,
     potentialPay: month.potentialPay,
-    // 承認報酬は確定の記録に残す（承認ボタンを押した人に1件3,000円）。
+    // 承認報酬は確定の記録に残す（稼働日の承認ボタンを押した人に1件3,000円）。
     approverRewards: normalizeApprovalRewards(month.approverRewards),
     // 旧データに口座情報が残っていても、ここで落とす。口座情報はアプリでは管理しない。
     rows: month.rows.map((row) => ({
