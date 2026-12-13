@@ -56,7 +56,7 @@ export function welfarePool(
     }
   }
   const eligible = members
-    .filter((member) => !member.office)
+    .filter((member) => !member.office && !member.boardOfficer)
     .map((member) => ({ memberId: member.id, count: counts.get(member.id) ?? 0 }))
     .filter((row) => row.count >= WELFARE_POOL_MIN_COUNT)
     .sort((a, b) => b.count - a.count);
@@ -211,7 +211,7 @@ export function summaryCsv(
 export function summaryCsvFilename(year: number, month: number, room?: string): string {
   const monthNumber = String(month + 1).padStart(2, "0");
   const scope = room ? `-${room}` : "";
-  return `集計-${year}-${monthNumber}${scope}.csv`;
+  return `給与-${year}-${monthNumber}${scope}.csv`;
 }
 
 export { rewardOf };

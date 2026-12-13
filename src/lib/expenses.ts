@@ -109,6 +109,67 @@ export function normalizeMonthlyApprovers(value: unknown): MonthlyApprover[] {
   return result;
 }
 
+function expenseCsvCell(value: string): string {
+  if (/[",\r\n]/.test(value)) return `"${value.replaceAll('"', '""')}"`;
+  return value;
+}
+
+function expenseDateLabel(date: string): string {
+  const [year, month, day] = date.split("-");
+  return `${Number(year)}年${Number(month)}月${Number(day)}日`;
+}
+
+/** 表示中の月の立て替え経費。給与のCSVとは別。Excelで開けるよう、呼び出し側でBOMを付ける。 */
+export function expenseCsv(
+  year: number,
+  month: number,
+  expenses: Expense[],
+  members: readonly { id: string; room: string; name: string }[],
+): string {
+  const monthExpenses = expenses
+    .filter((expense) => expense.year === year && expense.month === month)
+    .slice()
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const nameOf = (memberId: string | null) => {
+    if (!memberId) return "";
+    const member = members.find((entry) => entry.id === memberId);
+    return member ? `${member.room} ${member.name}` : "削除された住人";
+  };
+  const dateOf = (dateKey: string | null) =>
+    dateKey ? expenseDateLabel(dateKey) : "";
+  const rows = monthExpenses.map((expense) => [
+    expenseDateLabel(expense.date),
+    nameOf(expense.submittedBy),
+    expense.item,
+    String(expense.amount),
+    expenseStatusLabel(expense.status),
+    nameOf(expense.approvedBy),
+    dateOf(expense.approvedOn),
+    nameOf(expense.settledBy),
+    dateOf(expense.settledOn),
+  ]);
+  const totalOf = (status?: ExpenseStatus) =>
+    monthExpenses
+      .filter((expense) => !status || expense.status === status)
+      .reduce((sum, expense) => sum + expense.amount, 0);
+  const monthLabel = `${year}年${month + 1}月`;
+  const lines = [
+    ["対象月", monthLabel, "", "", "", "", "", "", ""],
+    ["日付", "申請者", "品目・内容", "金額", "状態", "承認者", "承認日", "精算者", "精算日"],
+    ...rows,
+    ["合計", "", "", String(totalOf()), "", "", "", "", ""],
+    ["承認済み合計", "", "", String(totalOf("approved")), "", "", "", "", ""],
+    ["精算済み合計", "", "", String(totalOf("settled")), "", "", "", "", ""],
+    ["未精算合計", "", "", String(totalOf() - totalOf("settled")), "", "", "", "", ""],
+  ];
+  return lines.map((line) => line.map(expenseCsvCell).join(",")).join("\r\n");
+}
+
+export function expenseCsvFilename(year: number, month: number): string {
+  const monthNumber = String(month + 1).padStart(2, "0");
+  return `経費-${year}-${monthNumber}.csv`;
+}
+
 export function approverForMonth(
   approvers: readonly MonthlyApprover[],
   year: number,

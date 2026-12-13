@@ -48,6 +48,34 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     boardOfficer: false,
     office: true,
   },
+  // 理事会役員は管理人ではない。見本の三役（名前・部屋は仮のもの。システム管理者が管理画面で直す）。
+  {
+    id: "officer-president",
+    room: "理事会",
+    name: "理事長",
+    systemAdmin: false,
+    deputySystemAdmin: false,
+    boardOfficer: true,
+    office: false,
+  },
+  {
+    id: "officer-auditor",
+    room: "理事会",
+    name: "監事",
+    systemAdmin: false,
+    deputySystemAdmin: false,
+    boardOfficer: true,
+    office: false,
+  },
+  {
+    id: "officer-treasurer",
+    room: "理事会",
+    name: "会計",
+    systemAdmin: false,
+    deputySystemAdmin: false,
+    boardOfficer: true,
+    office: false,
+  },
 ];
 
 /** 日付を直せる管理者の人数。システム管理者はこの数に入らない。 */
@@ -100,7 +128,8 @@ export function normalizeRoster(value: unknown): MemberProfile[] {
     });
   }
   for (const entry of DEFAULT_ROSTER) {
-    if (!entry.systemAdmin && !entry.office) continue;
+    // システム管理者・管理会社・見本の理事会役員は、欠けていれば戻す。
+    if (!entry.systemAdmin && !entry.office && !entry.boardOfficer) continue;
     if (seen.has(entry.id)) continue;
     if (entry.systemAdmin) roster.unshift({ ...entry });
     else roster.push({ ...entry });
@@ -143,14 +172,18 @@ export function profileError(
   edits: MemberEdits,
   roster: MemberProfile[],
   ignoreId?: string,
+  /** 理事会役員のように、同じ部屋表示を複数人で使うときは重複チェックをしない。 */
+  allowDuplicateRoom?: boolean,
 ): string | null {
   const roomText = edits.room.trim();
   const nameText = edits.name.trim();
   if (!roomText || !nameText) return "部屋と名前を入れてください。";
   if (roomText.length > 10) return "部屋は10文字までです。";
   if (nameText.length > 20) return "名前は20文字までです。";
-  const duplicated = roster.some((entry) => entry.id !== ignoreId && entry.room === roomText);
-  if (duplicated) return "その部屋はすでに登録されています。";
+  if (!allowDuplicateRoom) {
+    const duplicated = roster.some((entry) => entry.id !== ignoreId && entry.room === roomText);
+    if (duplicated) return "その部屋はすでに登録されています。";
+  }
   return null;
 }
 
