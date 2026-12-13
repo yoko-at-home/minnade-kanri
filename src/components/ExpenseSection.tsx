@@ -14,11 +14,9 @@ import { formatYen, monthTitle, parseDateKey, formatLongDate } from "@/lib/sched
 export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
   const {
     currentUser,
-    members,
     view,
     todayKey,
     expenses,
-    monthlyApprovers,
     submitExpense,
     approveExpense,
     settleExpense,
@@ -38,12 +36,6 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
     .filter((expense) => expense.year === view.year && expense.month === view.month)
     .slice()
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  const approver = monthlyApprovers.find(
-    (entry) => entry.year === view.year && entry.month === view.month,
-  );
-  const approverMember = approver
-    ? members.find((member) => member.id === approver.memberId)
-    : undefined;
   const monthTotal = monthExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   const unsettledTotal = monthExpenses
     .filter((expense) => expense.status !== "settled")
@@ -53,7 +45,6 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
     if (readOnly || !currentUser) return false;
     if (isSystemAdmin) return true;
     if (!isBoardOfficer) return false;
-    if (approver && approver.memberId !== currentUser.id) return false;
     return expense.status === "submitted";
   }
 
@@ -110,11 +101,7 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
           : "管理人が立て替えた経費を申請します。領収書の写真は必ず付けてください。理事会役員が内容と写真を確認して承認し、承認された分だけ管理会社を通じて精算します。"}
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        今月の承認担当：
-        {approverMember ? displayName(approverMember) : "決まっていません（理事会役員の誰でも承認できます）"}
-      </p>
-      <p className="text-base leading-relaxed text-stone-700">
-        承認担当者の報酬：月3,000円です。承認担当が決まっている月は、集計の月の合計に含みます。
+        承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
       </p>
 
       {readOnly ? null : (

@@ -139,17 +139,10 @@ function ExpenseApprovalSection() {
     view,
     expenses,
     expenseApprovals,
-    monthlyApprovers,
     approveExpensesMonth,
   } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const approval = approvalForMonth(expenseApprovals, view.year, view.month);
-  const approver = monthlyApprovers.find(
-    (entry) => entry.year === view.year && entry.month === view.month,
-  );
-  const approverMember = approver
-    ? members.find((member) => member.id === approver.memberId)
-    : undefined;
   const approvedBy = approval
     ? members.find((member) => member.id === approval.approvedBy)
     : undefined;
@@ -169,8 +162,7 @@ function ExpenseApprovalSection() {
         月末に、理事会役員がこの月の立て替えを確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        今月の承認担当：
-        {approverMember ? displayName(approverMember) : "決まっていません（理事会役員の誰でも承認できます）"}
+        承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         送り先：
