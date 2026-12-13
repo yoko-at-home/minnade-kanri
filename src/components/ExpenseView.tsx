@@ -13,7 +13,7 @@ import type { Expense } from "@/lib/expenses";
 export function ExpenseView() {
   const { currentUser, members, view, expenses } = useApp();
   const office = Boolean(currentUser?.office);
-  // 理事会役員は承認だけ。申請フォームと1件ずつのボタンは出さない（読み取り専用の一覧だけ）。
+  // 理事会役員は経費の承認をしない（稼働日の承認だけ）。立て替え経費のセクションは出さない。
   const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
 
   return (
@@ -23,8 +23,12 @@ export function ExpenseView() {
       <p className="text-base leading-relaxed text-stone-700">
         管理人が立て替えた経費の申請と承認をする画面です。労働報酬とは別です。
       </p>
-      {office ? null : <ExpenseApprovalSection />}
-      {office ? (
+      {office || isOfficer ? null : <ExpenseApprovalSection />}
+      {isOfficer ? (
+        <p className="text-base leading-relaxed text-stone-700">
+          経費の承認は、申請者以外の管理人が行います。理事会役員は稼働日の承認だけを行います。
+        </p>
+      ) : office ? (
         <>
           <p className="text-base leading-relaxed text-stone-700">
             管理会社の担当は、経費の申請・承認はできません。この月の立て替えを、承認されたものと、まだ承認されていないものに分けて確認できます。
@@ -53,7 +57,7 @@ export function ExpenseView() {
           <p className="text-base leading-relaxed text-stone-700">
             日付、申請者、品目・内容、金額、状態、承認者と承認日、精算者と精算日が入ります。給与のCSVとは別です。
           </p>
-          <ExpenseSection readOnly={isOfficer} />
+          <ExpenseSection />
         </>
       )}
     </div>
@@ -146,12 +150,18 @@ function ExpenseApprovalSection() {
   const approvedBy = approval
     ? members.find((member) => member.id === approval.approvedBy)
     : undefined;
-  const pendingCount = expenses.filter(
+  const pending = expenses.filter(
     (expense) =>
       expense.year === view.year && expense.month === view.month && expense.status === "submitted",
+  );
+  // 自分の申請は承認できないので、まとめ承認の対象から外す。
+  const approvableCount = pending.filter(
+    (expense) => expense.submittedBy !== currentUser?.id,
   ).length;
+  const ownPendingCount = pending.length - approvableCount;
   const recipients = approvalRecipients(members);
-  const canApprove = Boolean(currentUser?.systemAdmin || currentUser?.boardOfficer) && !approval;
+  const canApprove =
+    Boolean(currentUser && !currentUser.office && !currentUser.boardOfficer) && !approval;
 
   return (
     <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
@@ -159,10 +169,10 @@ function ExpenseApprovalSection() {
         経費の承認（{monthTitle(view.year, view.month)}）
       </h3>
       <p className="text-base leading-relaxed text-stone-700">
-        月末に、理事会役員がこの月の立て替えを確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。承認した人に、承認1件につき3,000円の報酬が付きます。
+        月末に、申請者以外の管理人がこの月の立て替えを確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。経費の承認に報酬はありません。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
+        承認は、申請者以外の管理人がします。自分の申請は承認できません。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         送り先：
@@ -171,7 +181,7 @@ function ExpenseApprovalSection() {
       {approval ? (
         <p className="text-base font-bold text-[#2a5646]" role="status">
           {monthTitle(view.year, view.month)}分は
-          {approvedBy ? displayName(approvedBy) : "削除された住人"}さんが
+          {approvedBy ? displayName(approvedBy) : "削除された管理人"}さんが
           {approval.approvedOn
             ? formatLongDate(parseDateKey(approval.approvedOn))
             : ""}
@@ -181,26 +191,42 @@ function ExpenseApprovalSection() {
         <>
           <button
             type="button"
-            disabled={pendingCount === 0}
+            disabled={approvableCount === 0}
             className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646] disabled:bg-stone-200 disabled:text-stone-500"
             onClick={() => {
               const result = approveExpensesMonth(view.year, view.month);
               setMessage(
                 result.ok
-                  ? { text: "承認お疲れさまでした。次月3000円の報酬が支払われます", ok: true }
+                  ? {
+                      text:
+                        ownPendingCount > 0
+                          ? `承認しました。自分の申請（${ownPendingCount}件）は承認していません。ほかの管理人に承認してもらってください。`
+                          : "承認しました。",
+                      ok: true,
+                    }
                   : { text: result.reason, ok: false },
               );
             }}
           >
-            この月の経費をまとめて承認する（未承認 {pendingCount}件）
+            この月の経費をまとめて承認する（未承認 {approvableCount}件）
           </button>
+          {ownPendingCount > 0 ? (
+            <p className="text-base leading-relaxed text-stone-700">
+              自分の申請（{ownPendingCount}件）は対象外です。ほかの管理人に承認してもらってください。
+            </p>
+          ) : null}
+          {approvableCount === 0 && pending.length > 0 ? (
+            <p className="text-base leading-relaxed text-stone-700">
+              この月の未承認は、すべて自分の申請です。ほかの管理人に承認してもらってください。
+            </p>
+          ) : null}
           <p className="text-base leading-relaxed text-stone-700">
             1件ずつ承認することもできます。下の一覧の「承認する」を押してください。
           </p>
         </>
       ) : (
         <p className="text-base leading-relaxed text-stone-700">
-          承認できるのは、システム管理者と理事会役員です。
+          承認できるのは、申請者以外の管理人です。
         </p>
       )}
       {message ? (

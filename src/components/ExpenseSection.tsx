@@ -8,10 +8,9 @@ import { formatYen, monthTitle, parseDateKey, formatLongDate } from "@/lib/sched
 
 /**
  * 立て替え経費の申請・承認・精算（issue #2）。経費の画面に置く。
- * readOnly のときは、申請フォームと1件ずつのボタンを出さない（理事会役員用）。
- * 役員は、内容と領収書の写真を確認するだけの一覧として使う。承認は上の「まとめて承認する」ボタンでする。
+ * 承認は、申請者以外の管理人がする（理事会役員は経費の承認をしない）。
  */
-export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
+export function ExpenseSection() {
   const {
     currentUser,
     view,
@@ -31,7 +30,6 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
 
   const office = Boolean(currentUser?.office);
   const isSystemAdmin = Boolean(currentUser?.systemAdmin);
-  const isBoardOfficer = Boolean(currentUser?.boardOfficer);
   const monthExpenses = expenses
     .filter((expense) => expense.year === view.year && expense.month === view.month)
     .slice()
@@ -42,9 +40,10 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
     .reduce((sum, expense) => sum + expense.amount, 0);
 
   function canApprove(expense: Expense): boolean {
-    if (readOnly || !currentUser) return false;
-    if (isSystemAdmin) return true;
-    if (!isBoardOfficer) return false;
+    if (!currentUser) return false;
+    // 承認は、申請者以外の管理人だけができる（理事会役員と管理会社はできない）。
+    if (currentUser.office || currentUser.boardOfficer) return false;
+    if (expense.submittedBy === currentUser.id) return false;
     return expense.status === "submitted";
   }
 
@@ -96,15 +95,12 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
         立て替え経費（{monthTitle(view.year, view.month)}）
       </h2>
       <p className="text-base leading-relaxed text-stone-700">
-        {readOnly
-          ? "この月の立て替え経費の一覧です。内容と領収書の写真を確認します。1件ずつの承認ボタンは出ません。承認は、上の「この月の経費をまとめて承認する」ボタンでします。"
-          : "管理人が立て替えた経費を申請します。領収書の写真は必ず付けてください。理事会役員が内容と写真を確認して承認し、承認された分だけ管理会社を通じて精算します。"}
+        管理人が立て替えた経費を申請します。領収書の写真は必ず付けてください。申請者以外の管理人が内容と写真を確認して承認し、承認された分だけ管理会社を通じて精算します。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
+        承認は、申請者以外の管理人がします。自分の申請は承認できません。
       </p>
 
-      {readOnly ? null : (
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <label className="text-base font-bold text-stone-900" htmlFor="expense-date">
           立て替えた日
@@ -181,7 +177,6 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
           </p>
         ) : null}
       </form>
-      )}
 
       <h3 className="text-lg font-bold text-stone-950">今月の申請</h3>
       {monthExpenses.length === 0 ? (
@@ -198,7 +193,7 @@ export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
               key={expense.id}
               expense={expense}
               canApprove={canApprove(expense)}
-              canSettle={!readOnly && isSystemAdmin && expense.status === "approved"}
+              canSettle={isSystemAdmin && expense.status === "approved"}
               onApprove={() => {
                 const result = approveExpense(expense.id);
                 setMessage(
@@ -251,7 +246,7 @@ export function ExpenseCard({
           <h4 className="text-lg font-bold text-stone-950">{expense.item}</h4>
           <p className="mt-1 text-base text-stone-700">
             {formatLongDate(parseDateKey(expense.date))}・
-            {submittedBy ? displayName(submittedBy) : "削除された住人"}
+            {submittedBy ? displayName(submittedBy) : "削除された管理人"}
           </p>
           <p className="mt-1 text-lg font-bold text-[#4a6890]">{formatYen(expense.amount)}</p>
         </div>

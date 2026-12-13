@@ -27,7 +27,7 @@ export function Header() {
                     ? "理事会役員として見ています"
                     : currentUser.role === "admin"
                       ? "管理者として見ています"
-                      : "住人として見ています"}
+                      : "管理人として見ています"}
           </p>
         </div>
       </div>
