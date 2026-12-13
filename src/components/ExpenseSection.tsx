@@ -6,8 +6,12 @@ import { displayName } from "@/lib/members";
 import { downscaleReceipt, expenseStatusLabel, type Expense } from "@/lib/expenses";
 import { formatYen, monthTitle, parseDateKey, formatLongDate } from "@/lib/schedule";
 
-/** 立て替え経費の申請・承認・精算（issue #2）。経費の画面に置く。 */
-export function ExpenseSection() {
+/**
+ * 立て替え経費の申請・承認・精算（issue #2）。経費の画面に置く。
+ * readOnly のときは、申請フォームと1件ずつのボタンを出さない（理事会役員用）。
+ * 役員は、内容と領収書の写真を確認するだけの一覧として使う。承認は上の「まとめて承認する」ボタンでする。
+ */
+export function ExpenseSection({ readOnly = false }: { readOnly?: boolean }) {
   const {
     currentUser,
     members,
@@ -46,7 +50,7 @@ export function ExpenseSection() {
     .reduce((sum, expense) => sum + expense.amount, 0);
 
   function canApprove(expense: Expense): boolean {
-    if (!currentUser) return false;
+    if (readOnly || !currentUser) return false;
     if (isSystemAdmin) return true;
     if (!isBoardOfficer) return false;
     if (approver && approver.memberId !== currentUser.id) return false;
@@ -101,7 +105,9 @@ export function ExpenseSection() {
         立て替え経費（{monthTitle(view.year, view.month)}）
       </h2>
       <p className="text-base leading-relaxed text-stone-700">
-        管理人が立て替えた経費を申請します。領収書の写真は必ず付けてください。理事会役員が内容と写真を確認して承認し、承認された分だけ管理会社を通じて精算します。
+        {readOnly
+          ? "この月の立て替え経費の一覧です。内容と領収書の写真を確認します。1件ずつの承認ボタンは出ません。承認は、上の「この月の経費をまとめて承認する」ボタンでします。"
+          : "管理人が立て替えた経費を申請します。領収書の写真は必ず付けてください。理事会役員が内容と写真を確認して承認し、承認された分だけ管理会社を通じて精算します。"}
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         今月の承認担当：
@@ -111,6 +117,7 @@ export function ExpenseSection() {
         承認担当者の報酬：月3,000円です。承認担当が決まっている月は、集計の月の合計に含みます。
       </p>
 
+      {readOnly ? null : (
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <label className="text-base font-bold text-stone-900" htmlFor="expense-date">
           立て替えた日
@@ -187,6 +194,7 @@ export function ExpenseSection() {
           </p>
         ) : null}
       </form>
+      )}
 
       <h3 className="text-lg font-bold text-stone-950">今月の申請</h3>
       {monthExpenses.length === 0 ? (
@@ -203,7 +211,7 @@ export function ExpenseSection() {
               key={expense.id}
               expense={expense}
               canApprove={canApprove(expense)}
-              canSettle={isSystemAdmin && expense.status === "approved"}
+              canSettle={!readOnly && isSystemAdmin && expense.status === "approved"}
               onApprove={() => {
                 const result = approveExpense(expense.id);
                 setMessage(
@@ -228,7 +236,7 @@ export function ExpenseSection() {
   );
 }
 
-function ExpenseCard({
+export function ExpenseCard({
   expense,
   canApprove,
   canSettle,

@@ -1,18 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { ExpenseSection } from "@/components/ExpenseSection";
+import { ExpenseCard, ExpenseSection } from "@/components/ExpenseSection";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { useApp } from "@/context/AppContext";
 import { approvalForMonth, expenseCsv, expenseCsvFilename } from "@/lib/expenses";
 import { approvalRecipients, displayName } from "@/lib/members";
-import { formatLongDate, monthTitle, parseDateKey } from "@/lib/schedule";
+import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import type { Expense } from "@/lib/expenses";
 
 /** 立て替え経費の画面（issue #2）。労働報酬の報酬集計とは別のタブ。 */
 export function ExpenseView() {
   const { currentUser, members, view, expenses } = useApp();
   const office = Boolean(currentUser?.office);
+  // 理事会役員は承認だけ。申請フォームと1件ずつのボタンは出さない（読み取り専用の一覧だけ）。
+  const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
 
   return (
     <div className="flex flex-col gap-4">
@@ -23,9 +25,22 @@ export function ExpenseView() {
       </p>
       {office ? null : <ExpenseApprovalSection />}
       {office ? (
-        <p className="rounded-2xl bg-white px-4 py-6 text-lg leading-relaxed text-stone-800">
-          管理会社の担当は、経費の申請・承認はできません。承認された立て替えは、精算のときに管理会社へ連絡します。
-        </p>
+        <>
+          <p className="text-base leading-relaxed text-stone-700">
+            管理会社の担当は、経費の申請・承認はできません。この月の立て替えを、承認されたものと、まだ承認されていないものに分けて確認できます。
+          </p>
+          <button
+            type="button"
+            className="min-h-14 rounded-2xl border-2 border-[#b7cbe4] bg-white text-lg font-bold text-[#4a6890]"
+            onClick={() => downloadExpenses(view.year, view.month, expenses, members)}
+          >
+            この月の経費をCSVでダウンロード
+          </button>
+          <p className="text-base leading-relaxed text-stone-700">
+            日付、申請者、品目・内容、金額、状態、承認者と承認日、精算者と精算日が入ります。給与のCSVとは別です。
+          </p>
+          <OfficeExpenseReference />
+        </>
       ) : (
         <>
           <button
@@ -38,9 +53,80 @@ export function ExpenseView() {
           <p className="text-base leading-relaxed text-stone-700">
             日付、申請者、品目・内容、金額、状態、承認者と承認日、精算者と精算日が入ります。給与のCSVとは別です。
           </p>
-          <ExpenseSection />
+          <ExpenseSection readOnly={isOfficer} />
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * 管理会社の担当が見る、その月の立て替えの参照（読み取り専用）。
+ * 「承認された経費」（承認済みと精算済み）と「未承認の立替経費」（未承認）に分けて出す。
+ */
+function OfficeExpenseReference() {
+  const { view, expenses } = useApp();
+  const monthExpenses = expenses
+    .filter((expense) => expense.year === view.year && expense.month === view.month)
+    .slice()
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const approved = monthExpenses.filter(
+    (expense) => expense.status === "approved" || expense.status === "settled",
+  );
+  const unapproved = monthExpenses.filter((expense) => expense.status === "submitted");
+  const totalOf = (list: Expense[]) =>
+    list.reduce((sum, expense) => sum + expense.amount, 0);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+        <h3 className="text-xl font-bold text-stone-950">
+          承認された経費（{monthTitle(view.year, view.month)}）
+        </h3>
+        <p className="text-base leading-relaxed text-stone-700">
+          承認済みと精算済みの立て替えです。合計 {formatYen(totalOf(approved))}。
+        </p>
+        {approved.length === 0 ? (
+          <p className="text-base leading-relaxed text-stone-700">
+            承認された経費はまだありません。
+          </p>
+        ) : (
+          approved.map((expense) => (
+            <ExpenseCard
+              key={expense.id}
+              expense={expense}
+              canApprove={false}
+              canSettle={false}
+              onApprove={() => {}}
+              onSettle={() => {}}
+            />
+          ))
+        )}
+      </section>
+      <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+        <h3 className="text-xl font-bold text-stone-950">
+          未承認の立替経費（{monthTitle(view.year, view.month)}）
+        </h3>
+        <p className="text-base leading-relaxed text-stone-700">
+          まだ承認されていない立て替えです。合計 {formatYen(totalOf(unapproved))}。
+        </p>
+        {unapproved.length === 0 ? (
+          <p className="text-base leading-relaxed text-stone-700">
+            未承認の立替経費はありません。
+          </p>
+        ) : (
+          unapproved.map((expense) => (
+            <ExpenseCard
+              key={expense.id}
+              expense={expense}
+              canApprove={false}
+              canSettle={false}
+              onApprove={() => {}}
+              onSettle={() => {}}
+            />
+          ))
+        )}
+      </section>
     </div>
   );
 }
