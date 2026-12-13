@@ -10,7 +10,7 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { approvalForMonth } from "@/lib/expenses";
+import { approvalForMonth, approvalRewardsForMonth } from "@/lib/expenses";
 import { approvalRecipients, displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
@@ -34,15 +34,25 @@ export function SummaryView() {
     shiftsForMonth,
     confirmedMonths,
     confirmMonth,
+    workdayApprovals,
+    expenseApprovals,
   } = useApp();
   const monthDays = shiftsForMonth(view.year, view.month);
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
+  // その月の承認報酬（承認ボタンを押した人に1件3,000円）。確定した月は確定の記録のものを使う。
+  const liveApproverRewards = approvalRewardsForMonth(
+    workdayApprovals,
+    expenseApprovals,
+    view.year,
+    view.month,
+  );
   // 理事会役員は管理人ではないので、労働報酬の集計には入れない。
   const managers = members.filter((member) => !member.office && !member.boardOfficer);
   const liveSummary = summarizeMonth(
     monthDays,
     currentUser?.id ?? null,
     managers,
+    liveApproverRewards,
   );
   // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
   const yearSummaries = Array.from({ length: 12 }, (_, monthIndex) =>
@@ -158,12 +168,25 @@ export function SummaryView() {
             <p className="mt-1 text-3xl font-bold text-[#4a6890]">
               {formatYen(summary.confirmedPay)}
             </p>
+            {summary.approverRewards.map((reward) => {
+              const member = members.find((entry) => entry.id === reward.memberId);
+              return (
+                <p
+                  key={`${reward.kind}-${reward.memberId}`}
+                  className="mt-3 text-base leading-relaxed text-stone-800"
+                >
+                  承認報酬（{reward.kind === "workday" ? "稼働日" : "経費"}）{" "}
+                  {formatYen(reward.amount)}
+                  {member ? `（${displayName(member)}）` : "（削除された住人）"}
+                </p>
+              );
+            })}
             <p className="mt-1 text-lg font-bold text-[#4a6890]">
-              月の合計 {formatYen(summary.confirmedPay)}
+              月の合計 {formatYen(summary.confirmedPay + summary.approverPay)}
             </p>
             <p className="mt-3 text-base leading-relaxed text-stone-800">
               空き枠もすべて埋まった場合は{" "}
-              {formatYen(summary.potentialPay)} です。
+              {formatYen(summary.potentialPay + summary.approverPay)} です。
             </p>
           </section>
         </>
@@ -326,7 +349,7 @@ function WorkdayApprovalSection({
         稼働日の承認（{monthTitle(view.year, view.month)}）
       </h3>
       <p className="text-base leading-relaxed text-stone-700">
-        月末に、理事会役員がこの月の稼働日を確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。
+        月末に、理事会役員がこの月の稼働日を確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。承認した人に、承認1件につき3,000円の報酬が付きます。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
@@ -358,7 +381,7 @@ function WorkdayApprovalSection({
               const result = approveWorkdays(view.year, view.month);
               setMessage(
                 result.ok
-                  ? { text: "稼働日を承認しました。", ok: true }
+                  ? { text: "承認お疲れさまでした。次月3000円の報酬が支払われます", ok: true }
                   : { text: result.reason, ok: false },
               );
             }}

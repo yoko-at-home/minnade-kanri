@@ -12,6 +12,7 @@ import {
 import { buildConfirmedMonth, findConfirmedMonth, monthHasEnded } from "@/lib/confirmed";
 import {
   approvalForMonth,
+  approvalRewardsForMonth,
   LOCAL_STORAGE_BUDGET,
   normalizeExpenses,
   normalizeMonthlyApprovals,
@@ -298,6 +299,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       approveExpensesMonth(year, month) {
         const allowed = canApproveMonth();
         if (allowed) return allowed;
+        if (findConfirmedMonth(confirmedMonths, year, month)) {
+          return { ok: false, reason: "この月はすでに確定しています。" };
+        }
         if (approvalForMonth(normalizeMonthlyApprovals(expenseApprovals), year, month)) {
           return { ok: false, reason: "この月の経費は、すでにまとめて承認しています。" };
         }
@@ -348,12 +352,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, reason: "この月の報酬は、すでに確定しています。" };
         }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
+        // 確定した時点の承認報酬を、確定の記録に残す（承認ボタンを押した人に1件3,000円）。
+        const approverRewards = approvalRewardsForMonth(
+          normalizeMonthlyApprovals(workdayApprovals),
+          normalizeMonthlyApprovals(expenseApprovals),
+          year,
+          month,
+        );
         const snapshot = buildConfirmedMonth(
           year,
           month,
           clock.dateKey,
           days,
           members.filter((member) => !member.office && !member.boardOfficer),
+          approverRewards,
         );
         updateStore((current) => ({
           ...current,

@@ -159,7 +159,7 @@ function ExpenseApprovalSection() {
         経費の承認（{monthTitle(view.year, view.month)}）
       </h3>
       <p className="text-base leading-relaxed text-stone-700">
-        月末に、理事会役員がこの月の立て替えを確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。
+        月末に、理事会役員がこの月の立て替えを確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。承認した人に、承認1件につき3,000円の報酬が付きます。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
@@ -187,7 +187,7 @@ function ExpenseApprovalSection() {
               const result = approveExpensesMonth(view.year, view.month);
               setMessage(
                 result.ok
-                  ? { text: "この月の経費をまとめて承認しました。", ok: true }
+                  ? { text: "承認お疲れさまでした。次月3000円の報酬が支払われます", ok: true }
                   : { text: result.reason, ok: false },
               );
             }}
