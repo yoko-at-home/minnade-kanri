@@ -11,11 +11,11 @@ export type MemberProfile = {
   name: string;
   /** 承認のメールの宛先。自分で設定で登録する。空のときは未登録。 */
   email: string;
-  /** 役割の変更と住人の削除ができる人。住人の追加では付かない。 */
+  /** 役割の変更と管理人の削除ができる人。管理人の追加では付かない。 */
   systemAdmin: boolean;
   /** システム管理代理人。システム管理者と同じ権限を持つのは1名だけ。 */
   deputySystemAdmin: boolean;
-  /** 理事会役員。稼働日と立て替え経費の承認だけができる（確定はできない）。 */
+  /** 理事会役員。稼働日の承認だけができる（確定はできない。経費の承認はしない）。 */
   boardOfficer: boolean;
   /** 管理会社の担当。CSVのダウンロードだけができ、担当には入らない。 */
   office: boolean;
@@ -88,16 +88,16 @@ export type ConfirmedMonth = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
-  /** 確定した時点の承認報酬（承認ボタンを押した人に1件3,000円）。 */
+  /** 確定した時点の承認報酬（稼働日の承認ボタンを押した人に1件3,000円）。 */
   approverRewards: ApprovalReward[];
 };
 
 export type StoredState = {
   version: 1;
   currentUserId: string | null;
-  /** 住人の部屋と名前。未保存のときは初期の住人と管理会社。 */
+  /** 管理人の部屋と名前。未保存のときは初期の管理人と管理会社。 */
   roster: MemberProfile[];
-  /** メンバーIDごとの役割。無い人は住人として扱う。 */
+  /** メンバーIDごとの役割。無い人は管理人として扱う。 */
   roles: Record<string, Role>;
   /** 月ごとの曜日担当。未保存のときは、まだ決まっていない。 */
   weekdayAssignments: WeekdayAssignment[];

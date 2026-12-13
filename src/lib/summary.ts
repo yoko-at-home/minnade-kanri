@@ -24,7 +24,7 @@ export type MonthSummary = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
-  /** その月の承認報酬の一覧（承認ボタンを押した人に1件3,000円）。 */
+  /** その月の承認報酬の一覧（稼働日の承認ボタンを押した人に1件3,000円）。 */
   approverRewards: ApprovalReward[];
   /** その月の承認報酬の合計。 */
   approverPay: number;
@@ -190,12 +190,12 @@ export function summaryCsv(
   const count = rows.reduce((sum, row) => sum + Number(row[2]), 0);
   const afternoonTotal = rows.reduce((sum, row) => sum + Number(row[4]), 0);
   const payTotal = rows.reduce((sum, row) => sum + Number(row[5]), 0);
-  // 承認報酬は承認1件につき1行（稼働日の承認と経費のまとめ承認は別件）。月の合計に入れる。
+  // 承認報酬は稼働日の承認1件につき1行（経費の承認に報酬はない）。月の合計に入れる。
   const rewardRows = summary.approverRewards.map((reward) => {
     const member = members.find((entry) => entry.id === reward.memberId);
     return [
-      reward.kind === "workday" ? "承認報酬（稼働日）" : "承認報酬（経費）",
-      member ? `${member.room} ${member.name}` : "削除された住人",
+      "承認報酬（稼働日）",
+      member ? `${member.room} ${member.name}` : "削除された管理人",
       "",
       "",
       "",
