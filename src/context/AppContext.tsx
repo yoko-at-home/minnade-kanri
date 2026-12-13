@@ -69,6 +69,11 @@ import {
 
 type ViewMonth = { year: number; month: number };
 
+// 管理人＝理事会役員でも管理会社の担当でもない人。システム管理者と代理人も管理人。
+function isManagerUser(user: Member | null | undefined): boolean {
+  return Boolean(user && !user.boardOfficer && !user.office);
+}
+
 type HandoverNote = {
   label: string;
   text: string;
@@ -738,8 +743,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNote(dateKey, text) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
-        if (currentUser?.role !== "admin") {
-          return { ok: false, reason: "備考を直せるのは管理者です。" };
+        if (!isManagerUser(currentUser)) {
+          return { ok: false, reason: "備考を直せるのは管理人です。理事会役員と管理会社の担当は直せません。" };
         }
         replaceShift(dateKey, (record) => ({ ...record, note: text.trim() }));
         return success;
@@ -747,8 +752,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setAfternoonAttendance(dateKey, value) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
-        if (currentUser?.role !== "admin") {
-          return { ok: false, reason: "立会いを付けられるのは管理者です。" };
+        if (!isManagerUser(currentUser)) {
+          return { ok: false, reason: "立会いを付けられるのは管理人です。理事会役員と管理会社の担当は付けられません。" };
         }
         replaceShift(dateKey, (record) => ({
           ...record,
@@ -856,8 +861,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       assign(dateKey, slotIndex, memberId) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
-        if (currentUser?.role !== "admin") {
-          return { ok: false, reason: "代理で入れられるのは管理者です。" };
+        if (!isManagerUser(currentUser)) {
+          return { ok: false, reason: "代理で入れられるのは管理人です。理事会役員と管理会社の担当は入れられません。" };
         }
         const day = dayFrom(dateKey, shifts);
         if (!day.slots[slotIndex]) return { ok: false, reason: "その枠はありません。" };

@@ -23,7 +23,7 @@ export function ShiftModal({
   const off = day.garbageType === "off";
   const meta = GARBAGE_META[day.garbageType];
   const handover = app.previousHandover(dateKey);
-  const isAdmin = app.currentUser?.role === "admin";
+  const isManager = Boolean(app.currentUser && !app.currentUser.boardOfficer && !app.currentUser.office);
   const mine = day.slots.some((slot) => slot.assigneeId === app.currentUser?.id);
   const locked = app.isMonthConfirmed(date.getFullYear(), date.getMonth());
 
@@ -247,17 +247,17 @@ export function ShiftModal({
               </section>
             ) : null}
 
-            {isAdmin && !locked ? (
+            {isManager && !locked ? (
               <section className="flex flex-col gap-3 rounded-2xl border-2 border-[#b7cbe4] bg-[#f3f7fc] p-4">
                 <h3 className="flex items-center gap-2 text-lg font-bold text-[#4a6890]">
                   <Shield aria-hidden size={22} />
-                  管理者の操作
+                  管理人の操作
                 </h3>
-                <label className="text-base font-bold text-stone-900" htmlFor="admin-note">
+                <label className="text-base font-bold text-stone-900" htmlFor="manager-note">
                   備考の編集
                 </label>
                 <textarea
-                  id="admin-note"
+                  id="manager-note"
                   value={note}
                   onChange={(event) => {
                     setNote(event.target.value);
