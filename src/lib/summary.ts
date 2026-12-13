@@ -4,6 +4,7 @@ import {
   monthTitle,
   rewardOf,
 } from "@/lib/schedule";
+import type { ApprovalReward } from "@/lib/expenses";
 import type { Member, ShiftDay } from "@/lib/types";
 
 export type MemberSummary = {
@@ -23,6 +24,10 @@ export type MonthSummary = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
+  /** その月の承認報酬の一覧（承認ボタンを押した人に1件3,000円）。 */
+  approverRewards: ApprovalReward[];
+  /** その月の承認報酬の合計。 */
+  approverPay: number;
   members: MemberSummary[];
   simulation: {
     extraPay: number;
@@ -65,6 +70,7 @@ export function summarizeMonth(
   days: ShiftDay[],
   userId: string | null,
   members: Member[],
+  approverRewards: ApprovalReward[] = [],
 ): MonthSummary {
   const workDays = days.filter((day) => day.garbageType !== "off");
   const totals = new Map<string, MemberSummary>();
@@ -151,6 +157,8 @@ export function summarizeMonth(
     seekingSlots,
     confirmedPay,
     potentialPay,
+    approverRewards,
+    approverPay: approverRewards.reduce((sum, reward) => sum + reward.amount, 0),
     members: listed,
     simulation: { extraPay, extraCount, swapCount },
   };
@@ -182,12 +190,25 @@ export function summaryCsv(
   const count = rows.reduce((sum, row) => sum + Number(row[2]), 0);
   const afternoonTotal = rows.reduce((sum, row) => sum + Number(row[4]), 0);
   const payTotal = rows.reduce((sum, row) => sum + Number(row[5]), 0);
+  // 承認報酬は承認1件につき1行（稼働日の承認と経費のまとめ承認は別件）。月の合計に入れる。
+  const rewardRows = summary.approverRewards.map((reward) => {
+    const member = members.find((entry) => entry.id === reward.memberId);
+    return [
+      reward.kind === "workday" ? "承認報酬（稼働日）" : "承認報酬（経費）",
+      member ? `${member.room} ${member.name}` : "削除された住人",
+      "",
+      "",
+      "",
+      String(reward.amount),
+    ];
+  });
   const lines = [
     ["対象月", monthTitle(year, month), "", "", "", ""],
     ["部屋", "名前", "担当回数", "午後立会い回数", "午後立会い加算", "報酬"],
     ...rows,
     ["合計", "", String(count), "", String(afternoonTotal), String(payTotal)],
-    ["月の合計", "", "", "", "", String(payTotal)],
+    ...rewardRows,
+    ["月の合計", "", "", "", "", String(payTotal + summary.approverPay)],
   ];
   return lines.map((line) => line.map(csvCell).join(",")).join("\r\n");
 }

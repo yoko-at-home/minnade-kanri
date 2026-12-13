@@ -1,4 +1,6 @@
+import { normalizeApprovalRewards } from "@/lib/expenses";
 import { summarizeMonth, type MonthSummary } from "@/lib/summary";
+import type { ApprovalReward } from "@/lib/expenses";
 import type { ConfirmedMonth, ConfirmedRewardRow, Member, ShiftDay } from "@/lib/types";
 
 export function monthHasEnded(
@@ -30,6 +32,8 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
     seekingSlots: month.seekingSlots,
     confirmedPay: month.confirmedPay,
     potentialPay: month.potentialPay,
+    // 承認報酬は確定の記録に残す（承認ボタンを押した人に1件3,000円）。
+    approverRewards: normalizeApprovalRewards(month.approverRewards),
     // 旧データに口座情報が残っていても、ここで落とす。口座情報はアプリでは管理しない。
     rows: month.rows.map((row) => ({
       memberId: row.memberId,
@@ -51,8 +55,9 @@ export function buildConfirmedMonth(
   confirmedOn: string,
   days: ShiftDay[],
   members: Member[],
+  approverRewards: ApprovalReward[] = [],
 ): ConfirmedMonth {
-  const summary = summarizeMonth(days, null, members);
+  const summary = summarizeMonth(days, null, members, approverRewards);
   const rows = members.map((member) => {
     const row = summary.members.find((item) => item.memberId === member.id);
     return {
@@ -77,6 +82,7 @@ export function buildConfirmedMonth(
     seekingSlots: summary.seekingSlots,
     confirmedPay: summary.confirmedPay,
     potentialPay: summary.potentialPay,
+    approverRewards: summary.approverRewards,
   };
 }
 
@@ -88,6 +94,11 @@ export function summaryFromConfirmed(confirmed: ConfirmedMonth): MonthSummary {
     seekingSlots: confirmed.seekingSlots,
     confirmedPay: confirmed.confirmedPay,
     potentialPay: confirmed.potentialPay,
+    approverRewards: normalizeApprovalRewards(confirmed.approverRewards),
+    approverPay: normalizeApprovalRewards(confirmed.approverRewards).reduce(
+      (sum, reward) => sum + reward.amount,
+      0,
+    ),
     members: confirmed.rows.map((row) => ({
       memberId: row.memberId,
       count: row.count,

@@ -1,6 +1,6 @@
-import type { Expense, MonthlyApproval } from "@/lib/expenses";
+import type { ApprovalReward, Expense, MonthlyApproval } from "@/lib/expenses";
 
-export type { Expense, ExpenseStatus, MonthlyApproval } from "@/lib/expenses";
+export type { ApprovalReward, Expense, ExpenseStatus, MonthlyApproval } from "@/lib/expenses";
 
 export type Role = "resident" | "admin";
 
@@ -88,6 +88,8 @@ export type ConfirmedMonth = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
+  /** 確定した時点の承認報酬（承認ボタンを押した人に1件3,000円）。 */
+  approverRewards: ApprovalReward[];
 };
 
 export type StoredState = {

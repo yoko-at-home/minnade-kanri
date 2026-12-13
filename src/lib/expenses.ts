@@ -68,6 +68,57 @@ export function approvalForMonth(
   return approvals.find((item) => item.year === year && item.month === month);
 }
 
+/** 承認1件につき付く報酬（月額ではなく、承認ボタン1回分）。 */
+export const APPROVAL_REWARD = 3000;
+
+/** 承認報酬：承認ボタンを押した人に付く。稼働日の承認と経費のまとめ承認は別件。 */
+export type ApprovalRewardKind = "workday" | "expense";
+export type ApprovalReward = {
+  memberId: string;
+  kind: ApprovalRewardKind;
+  amount: number;
+};
+
+/** その月の承認報酬の一覧（稼働日の承認と経費のまとめ承認）。承認記録に紐づけるため、承認は月1回ずつで重複しない。 */
+export function approvalRewardsForMonth(
+  workdayApprovals: readonly MonthlyApproval[],
+  expenseApprovals: readonly MonthlyApproval[],
+  year: number,
+  month: number,
+): ApprovalReward[] {
+  const rewards: ApprovalReward[] = [];
+  const workday = approvalForMonth(workdayApprovals, year, month);
+  if (workday) {
+    rewards.push({ memberId: workday.approvedBy, kind: "workday", amount: APPROVAL_REWARD });
+  }
+  const expense = approvalForMonth(expenseApprovals, year, month);
+  if (expense) {
+    rewards.push({ memberId: expense.approvedBy, kind: "expense", amount: APPROVAL_REWARD });
+  }
+  return rewards;
+}
+
+export function normalizeApprovalRewards(value: unknown): ApprovalReward[] {
+  if (!Array.isArray(value)) return [];
+  const result: ApprovalReward[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Partial<ApprovalReward>;
+    if (
+      typeof record.memberId !== "string" ||
+      !record.memberId ||
+      (record.kind !== "workday" && record.kind !== "expense") ||
+      typeof record.amount !== "number" ||
+      !Number.isFinite(record.amount) ||
+      record.amount < 0
+    ) {
+      continue;
+    }
+    result.push({ memberId: record.memberId, kind: record.kind, amount: record.amount });
+  }
+  return result;
+}
+
 export function expenseStatusLabel(status: ExpenseStatus): string {
   if (status === "approved") return "承認済み";
   if (status === "settled") return "精算済み";
