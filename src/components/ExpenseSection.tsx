@@ -6,7 +6,7 @@ import { displayName } from "@/lib/members";
 import { downscaleReceipt, expenseStatusLabel, type Expense } from "@/lib/expenses";
 import { formatYen, monthTitle, parseDateKey, formatLongDate } from "@/lib/schedule";
 
-/** 立て替え経費の申請・承認・精算（issue #2）。集計の画面に置く。 */
+/** 立て替え経費の申請・承認・精算（issue #2）。経費の画面に置く。 */
 export function ExpenseSection() {
   const {
     currentUser,

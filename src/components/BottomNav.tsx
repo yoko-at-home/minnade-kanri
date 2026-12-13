@@ -1,13 +1,14 @@
 "use client";
 
-import { CalendarDays, Shield, Wallet } from "lucide-react";
+import { CalendarDays, Receipt, Shield, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** 「管理」はログイン中の全員に表示する。 */
+/** 「管理」はログイン中の全員に表示する。労働報酬は「集計」、立て替え経費は「経費」で分ける。 */
 const items = [
   { href: "/", label: "カレンダー", icon: CalendarDays },
   { href: "/summary", label: "集計", icon: Wallet },
+  { href: "/expenses", label: "経費", icon: Receipt },
   { href: "/manage", label: "管理", icon: Shield },
 ];
 
@@ -16,7 +17,7 @@ export function BottomNav() {
 
   return (
     <nav className="sticky bottom-0 z-20 border-t border-[#efe3d4] bg-white pb-[env(safe-area-inset-bottom)]">
-      <ul className="grid grid-cols-3">
+      <ul className="grid grid-cols-4">
         {items.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
