@@ -22,7 +22,7 @@ import {
   WELFARE_POOL_PER_PERSON,
   type MonthSummary,
 } from "@/lib/summary";
-import type { Member } from "@/lib/types";
+import type { Member, ShiftDay } from "@/lib/types";
 
 export function SummaryView() {
   const {
@@ -81,6 +81,28 @@ export function SummaryView() {
     ? payees
     : payees.filter((member) => member.id === currentUser?.id);
   const monthEnded = monthHasEnded(view.year, view.month, today.year, today.month);
+  // 理事会役員は、報酬集計タブでは月カレンダーと承認ボタンと福利厚生プールだけを見る。
+  const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
+  if (isOfficer) {
+    return (
+      <div className="flex flex-col gap-4">
+        <MonthSwitcher />
+        <h2 className="text-2xl font-bold text-stone-950">報酬集計</h2>
+        <p className="text-base leading-relaxed text-stone-700">
+          管理室にあるカレンダー（管理人が担当日に判子を押すもの）と突き合わせて、担当が一致しているか確認します。担当の変更は、ここではできません。
+        </p>
+        <MonthCalendarSection
+          monthDays={monthDays}
+          todayKey={todayKey}
+          members={members}
+          highlightUserId={undefined}
+          description="名前は、その日の担当です。空き枠はグレーです。"
+        />
+        <WorkdayApprovalSection monthEnded={monthEnded} confirmed={Boolean(confirmed)} />
+        <WelfarePoolSection pool={pool} payees={payees} year={view.year} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -201,53 +223,89 @@ export function SummaryView() {
       )}
 
       {office ? null : (
-        <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
-          <h2 className="text-xl font-bold text-stone-950">
-            福利厚生プール（{view.year}年）
-          </h2>
-          <p className="text-base leading-relaxed text-stone-700">
-            年に{WELFARE_POOL_MIN_COUNT}回以上担当した人に、1人あたり
-            {formatYen(WELFARE_POOL_PER_PERSON)}を計上します。使い道は、その時のメンバーで自由に決めます。
-          </p>
-          {pool.eligible.length === 0 ? (
-            <p className="text-base leading-relaxed text-stone-700">
-              まだ{WELFARE_POOL_MIN_COUNT}回以上担当した人はいません。
-            </p>
-          ) : (
-            <>
-              <p className="text-lg font-bold text-[#4a6890]">
-                プール合計 {formatYen(pool.poolTotal)}
-              </p>
-              {pool.eligible.map((item) => {
-                const member = payees.find((entry) => entry.id === item.memberId);
-                if (!member) return null;
-                return (
-                  <p key={item.memberId} className="text-base text-stone-800">
-                    {displayName(member)}：{item.count}回
-                  </p>
-                );
-              })}
-            </>
-          )}
-        </section>
+        <WelfarePoolSection pool={pool} payees={payees} year={view.year} />
       )}
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold text-stone-950">この月の担当</h2>
-        <p className="text-base leading-relaxed text-stone-700">
-          {office
+      <MonthCalendarSection
+        monthDays={monthDays}
+        todayKey={todayKey}
+        members={members}
+        highlightUserId={office ? undefined : currentUser?.id}
+        description={
+          office
             ? "名前は、その日の担当です。空き枠はグレーです。"
-            : "黄色は、あなたの担当です。ほかの担当日は名前だけです。空き枠はグレーです。"}
-        </p>
-        <MonthGrid
-          days={monthDays}
-          todayKey={todayKey}
-          members={members.filter((member) => !member.office)}
-          variant="summary"
-          highlightUserId={office ? undefined : currentUser?.id}
-        />
-      </section>
+            : "黄色は、あなたの担当です。ほかの担当日は名前だけです。空き枠はグレーです。"
+        }
+      />
     </div>
+  );
+}
+
+/** その月の担当カレンダー（読み取り専用）。役員は管理室のカレンダーと突き合わせて確認する。 */
+function MonthCalendarSection({
+  monthDays,
+  todayKey,
+  members,
+  highlightUserId,
+  description,
+}: {
+  monthDays: ShiftDay[];
+  todayKey: string;
+  members: Member[];
+  highlightUserId?: string;
+  description: string;
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-xl font-bold text-stone-950">この月の担当</h2>
+      <p className="text-base leading-relaxed text-stone-700">{description}</p>
+      <MonthGrid
+        days={monthDays}
+        todayKey={todayKey}
+        members={members.filter((member) => !member.office)}
+        variant="summary"
+        highlightUserId={highlightUserId}
+      />
+    </section>
+  );
+}
+
+/** 福利厚生プール（表示のみ）。役員にもそのまま見せる。 */
+function WelfarePoolSection({
+  pool,
+  payees,
+  year,
+}: {
+  pool: ReturnType<typeof welfarePool>;
+  payees: Member[];
+  year: number;
+}) {
+  return (
+    <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h2 className="text-xl font-bold text-stone-950">福利厚生プール（{year}年）</h2>
+      <p className="text-base leading-relaxed text-stone-700">
+        年に{WELFARE_POOL_MIN_COUNT}回以上担当した人に、1人あたり
+        {formatYen(WELFARE_POOL_PER_PERSON)}を計上します。使い道は、その時のメンバーで自由に決めます。
+      </p>
+      {pool.eligible.length === 0 ? (
+        <p className="text-base leading-relaxed text-stone-700">
+          まだ{WELFARE_POOL_MIN_COUNT}回以上担当した人はいません。
+        </p>
+      ) : (
+        <>
+          <p className="text-lg font-bold text-[#4a6890]">プール合計 {formatYen(pool.poolTotal)}</p>
+          {pool.eligible.map((item) => {
+            const member = payees.find((entry) => entry.id === item.memberId);
+            if (!member) return null;
+            return (
+              <p key={item.memberId} className="text-base text-stone-800">
+                {displayName(member)}：{item.count}回
+              </p>
+            );
+          })}
+        </>
+      )}
+    </section>
   );
 }
 
