@@ -1,6 +1,6 @@
-import type { Expense, MonthlyApproval, MonthlyApprover } from "@/lib/expenses";
+import type { Expense, MonthlyApproval } from "@/lib/expenses";
 
-export type { Expense, ExpenseStatus, MonthlyApproval, MonthlyApprover } from "@/lib/expenses";
+export type { Expense, ExpenseStatus, MonthlyApproval } from "@/lib/expenses";
 
 export type Role = "resident" | "admin";
 
@@ -88,10 +88,6 @@ export type ConfirmedMonth = {
   seekingSlots: number;
   confirmedPay: number;
   potentialPay: number;
-  /** 確定した時点の、その月の立て替え承認担当者のメンバーID。決まっていなかった月はnull。 */
-  approverMemberId: string | null;
-  /** 確定した時点の、立て替え承認担当者の報酬。決まっていなかった月は0円。 */
-  approverPay: number;
 };
 
 export type StoredState = {
@@ -108,8 +104,6 @@ export type StoredState = {
   shifts: Record<string, ShiftRecord>;
   /** 立て替え経費の申請。未保存のときは、まだ申請がない。 */
   expenses: Expense[];
-  /** 月ごとの立て替え承認担当。未保存のときは、まだ決まっていない。 */
-  monthlyApprovers: MonthlyApprover[];
   /** 月ごとの稼働日の承認。未保存のときは、まだ承認がない。 */
   workdayApprovals: MonthlyApproval[];
   /** 月ごとの経費のまとめ承認。未保存のときは、まだ承認がない。 */
