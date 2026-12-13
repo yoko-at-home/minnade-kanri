@@ -35,7 +35,7 @@ function seedCurrentMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
     nthWeekday(days, 3, 0),
     assigned("iwasaki", { handover: "雨のため外掃除スキップしました" }),
   );
-  put(shifts, nthWeekday(days, 4, 0), assigned("morimoto"));
+  put(shifts, nthWeekday(days, 4, 0), assigned("funamoto"));
   put(shifts, nthWeekday(days, 6, 0), assigned("funamoto"));
   put(
     shifts,
@@ -56,7 +56,7 @@ function seedCurrentMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
 }
 
 function seedNextMonth(shifts: Record<string, ShiftRecord>, days: Date[]) {
-  put(shifts, nthWeekday(days, 3, 0), assigned("morimoto"));
+  put(shifts, nthWeekday(days, 3, 0), assigned("funamoto"));
   put(shifts, nthWeekday(days, 5, 0), assigned("matsuura"));
   put(shifts, nthWeekday(days, 2, 2), {
     ...defaultRecord(),

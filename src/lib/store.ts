@@ -64,10 +64,23 @@ const SERVER_SNAPSHOT: StoredState = {
 let memory: StoredState | null = null;
 const listeners = new Set<() => void>();
 
-function normalizeMap(shifts: Record<string, ShiftRecord>): Record<string, ShiftRecord> {
+function normalizeMap(
+  shifts: Record<string, ShiftRecord>,
+  validMemberIds?: ReadonlySet<string>,
+): Record<string, ShiftRecord> {
   const next: Record<string, ShiftRecord> = {};
   for (const [dateKey, record] of Object.entries(shifts)) {
-    next[dateKey] = normalizeRecord(record);
+    const normalized = normalizeRecord(record);
+    // 名簿にいない人（削除した見本ユーザーなど）の担当は、空き枠に戻す。
+    if (validMemberIds) {
+      for (const slot of normalized.slots) {
+        if (slot.assigneeId && !validMemberIds.has(slot.assigneeId)) {
+          slot.assigneeId = null;
+          slot.seekingReplacement = false;
+        }
+      }
+    }
+    next[dateKey] = normalized;
   }
   return next;
 }
@@ -84,13 +97,15 @@ function ensure(): StoredState {
     return memory;
   }
   if (memory?.roster) {
+    const memberIds = new Set(memory.roster.map((entry) => entry.id));
     memory = {
       ...memory,
-      weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments),
+      weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments, memberIds),
       confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
       expenses: normalizeExpenses(memory.expenses),
       workdayApprovals: normalizeMonthlyApprovals(memory.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(memory.expenseApprovals),
+      shifts: normalizeMap(memory.shifts, memberIds),
     };
     return memory;
   }
@@ -98,14 +113,15 @@ function ensure(): StoredState {
   if (saved) {
     const roster = normalizeRoster(saved.roster);
     const roles = normalizeRoles(saved.roles, roster);
+    const memberIds = new Set(roster.map((entry) => entry.id));
     memory = {
       version: 1,
       currentUserId: saved.currentUserId,
       roster,
       roles,
-      weekdayAssignments: normalizeWeekdayAssignments(saved.weekdayAssignments),
+      weekdayAssignments: normalizeWeekdayAssignments(saved.weekdayAssignments, memberIds),
       confirmedMonths: normalizeConfirmedMonths(saved.confirmedMonths),
-      shifts: normalizeMap(saved.shifts),
+      shifts: normalizeMap(saved.shifts, memberIds),
       expenses: normalizeExpenses(saved.expenses),
       workdayApprovals: normalizeMonthlyApprovals(saved.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(saved.expenseApprovals),

@@ -24,18 +24,8 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     office: false,
   },
   {
-    id: "morimoto",
-    room: "20x",
-    name: "▲▲",
-    email: "",
-    systemAdmin: false,
-    deputySystemAdmin: false,
-    boardOfficer: false,
-    office: false,
-  },
-  {
     id: "matsuura",
-    room: "505",
+    room: "502",
     name: "松谷",
     email: "",
     systemAdmin: false,
@@ -92,8 +82,6 @@ export const ADMIN_LIMIT = 2;
 const DEFAULT_ROLE_BY_ID: Record<string, Role> = {
   iwasaki: "resident",
   funamoto: "resident",
-  morimoto: "resident",
-  matsuura: "admin",
 };
 
 export const DEFAULT_ROLES: Record<string, Role> = Object.fromEntries(
@@ -124,10 +112,21 @@ export function normalizeRoster(value: unknown): MemberProfile[] {
   for (const entry of saved) {
     if (seen.has(entry.id)) continue;
     seen.add(entry.id);
+    // 削除した見本ユーザー（20x ▲▲）は、保存済みの名簿からも落とす。
+    if (
+      entry.id === "morimoto" ||
+      (entry.room.trim() === "20x" && entry.name.trim() === "▲▲")
+    ) {
+      continue;
+    }
+    // 松谷さんの部屋は 505 から 502 に直す（id は変えないので担当は引き継がれる）。
+    const isMatsuura =
+      entry.id === "matsuura" ||
+      (entry.name.trim() === "松谷" && entry.room.trim() === "505");
     const fallback = DEFAULT_ROSTER.find((item) => item.id === entry.id);
     roster.push({
       id: entry.id.trim(),
-      room: entry.room.trim().slice(0, 10),
+      room: isMatsuura ? "502" : entry.room.trim().slice(0, 10),
       name: entry.name.trim().slice(0, 20),
       email: normalizeEmail(entry.email),
       systemAdmin: fallback?.systemAdmin ?? false,
@@ -151,6 +150,14 @@ export function normalizeRoles(value: unknown, roster: MemberProfile[]): Record<
     value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const roles: Record<string, Role> = {};
   for (const entry of roster) {
+    // 松谷さんの管理者ロールは外す。ほかの人と同じ、ただの管理人にする。
+    if (
+      entry.id === "matsuura" ||
+      (entry.name === "松谷" && (entry.room === "502" || entry.room === "505"))
+    ) {
+      roles[entry.id] = "resident";
+      continue;
+    }
     const role = record[entry.id];
     if (role === "admin" || role === "resident") {
       roles[entry.id] = role;

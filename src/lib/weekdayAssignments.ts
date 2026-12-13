@@ -20,8 +20,11 @@ function isWorkWeekday(value: unknown): value is WorkWeekday {
   );
 }
 
-/** 保存済みの曜日担当を整える。月ごとに曜日1つにつき1人だけ残す。 */
-export function normalizeWeekdayAssignments(value: unknown): WeekdayAssignment[] {
+/** 保存済みの曜日担当を整える。月ごとに曜日1つにつき1人だけ残す。名簿にいない人の担当は落とす。 */
+export function normalizeWeekdayAssignments(
+  value: unknown,
+  validMemberIds?: ReadonlySet<string>,
+): WeekdayAssignment[] {
   if (!Array.isArray(value)) return [];
   const byKey = new Map<string, WeekdayAssignment>();
   for (const item of value) {
@@ -30,6 +33,7 @@ export function normalizeWeekdayAssignments(value: unknown): WeekdayAssignment[]
     if (!Number.isInteger(record.year) || !Number.isInteger(record.month)) continue;
     if (!isWorkWeekday(record.weekday)) continue;
     if (typeof record.memberId !== "string" || record.memberId.length === 0) continue;
+    if (validMemberIds && !validMemberIds.has(record.memberId)) continue;
     byKey.set(`${record.year}-${record.month}-${record.weekday}`, {
       year: record.year as number,
       month: record.month as number,
