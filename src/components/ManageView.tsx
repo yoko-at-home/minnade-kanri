@@ -26,13 +26,15 @@ export function ManageView() {
   const [editName, setEditName] = useState("");
   /** 役割の変更と住人の削除は、システム管理者とその代理人の操作です。 */
   const isSystemAdmin = Boolean(currentUser?.systemAdmin);
-  // 理事会役員は管理画面を使えない（システム管理者は除く）。メールアドレスの設定は「設定」タブでする。
-  if (currentUser?.boardOfficer && !currentUser?.systemAdmin) {
+  // 理事会役員と管理会社の担当は管理画面を使えない（システム管理者は除く）。メールアドレスの設定は「設定」タブでする。
+  if ((currentUser?.boardOfficer || currentUser?.office) && !currentUser?.systemAdmin) {
     return (
       <div className="flex flex-col gap-4">
         <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
         <p className="rounded-2xl bg-white px-4 py-6 text-lg leading-relaxed text-stone-800">
-          理事会役員は、管理画面を使えません。メールアドレスの設定は「設定」タブでできます。
+          {currentUser?.office
+            ? "管理会社の担当は、管理画面を使えません。メールアドレスの設定は「設定」タブでできます。"
+            : "理事会役員は、管理画面を使えません。メールアドレスの設定は「設定」タブでできます。"}
         </p>
         <Link
           href="/settings"

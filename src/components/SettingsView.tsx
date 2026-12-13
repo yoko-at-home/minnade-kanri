@@ -3,7 +3,7 @@
 import { EmailSettingsSection } from "@/components/EmailSettingsSection";
 import { useApp } from "@/context/AppContext";
 
-/** 設定タブ。理事会役員にだけ下のボタンに出す。メールアドレスの設定だけがある。 */
+/** 設定タブ。理事会役員と管理会社の担当にだけ下のボタンに出す。メールアドレスの設定だけがある。 */
 export function SettingsView() {
   const { currentUser } = useApp();
 
