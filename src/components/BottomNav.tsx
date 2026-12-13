@@ -4,11 +4,11 @@ import { CalendarDays, Receipt, Shield, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** 「管理」はログイン中の全員に表示する。労働報酬は「集計」、立て替え経費は「経費」で分ける。 */
+/** 「管理」はログイン中の全員に表示する。労働報酬は「報酬集計」、立て替え経費は「経費精算」で分ける。 */
 const items = [
   { href: "/", label: "カレンダー", icon: CalendarDays },
-  { href: "/summary", label: "集計", icon: Wallet },
-  { href: "/expenses", label: "経費", icon: Receipt },
+  { href: "/summary", label: "報酬集計", icon: Wallet },
+  { href: "/expenses", label: "経費精算", icon: Receipt },
   { href: "/manage", label: "管理", icon: Shield },
 ];
 

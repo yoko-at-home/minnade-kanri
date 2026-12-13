@@ -47,8 +47,10 @@ export function ManageView() {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加します。
+        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加します。自分のメールアドレスは、下の「自分のメールアドレス」で登録・変更できます。
       </p>
+
+      <EmailSettingsSection key={currentUser?.id ?? "none"} />
 
       <DeputySection />
 
@@ -170,8 +172,11 @@ export function ManageView() {
                   <p className="mt-1 text-base text-stone-700">システム管理代理人です。役割の変更と住人の削除ができます。</p>
                 ) : null}
                 {member.boardOfficer ? (
-                  <p className="mt-1 text-base text-stone-700">理事会役員です。稼働日の確定と立て替え経費の承認ができます。</p>
+                  <p className="mt-1 text-base text-stone-700">理事会役員です。立て替え経費と稼働日の承認ができます。確定はできません。</p>
                 ) : null}
+                <p className="mt-1 text-base text-stone-700">
+                  メールアドレス：{member.email || "未登録"}
+                </p>
                 {member.office ? (
                   <p className="mt-1 text-base text-stone-700">
                     報酬のCSVを保存するだけです。担当には入りません。
@@ -300,6 +305,66 @@ function Status({ message }: { message: { text: string; ok: boolean } | null }) 
     >
       {message.text}
     </p>
+  );
+}
+
+/** 自分のメールアドレスの登録・変更。ほかの人のメールアドレスは、ここでは変えられない。 */
+function EmailSettingsSection() {
+  const { currentUser, setMyEmail } = useApp();
+  const [email, setEmail] = useState(currentUser?.email ?? "");
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+
+  if (!currentUser) return null;
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h3 className="text-xl font-bold text-stone-950">自分のメールアドレス</h3>
+      <p className="text-base leading-relaxed text-stone-700">
+        承認のメールの宛先になります。稼働日や立て替え経費を承認すると、管理会社と三役にメールを送ります（自動で送るのは、バックエンドを入れてからになります）。管理会社の担当も、ここで自分のメールアドレスを登録します。ほかの人のメールアドレスは、ここでは変えられません。
+      </p>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const result = setMyEmail(email);
+          setMessage(
+            result.ok
+              ? { text: email.trim() ? "メールアドレスを保存しました。" : "メールアドレスを外しました。", ok: true }
+              : { text: result.reason, ok: false },
+          );
+        }}
+      >
+        <label className="text-base font-bold text-stone-900" htmlFor="my-email">
+          {displayName(currentUser)}のメールアドレス
+        </label>
+        <input
+          id="my-email"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="email"
+          placeholder="例：yoko@example.com"
+          className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
+        />
+        <p className="text-base leading-relaxed text-stone-700">
+          いま登録されているメールアドレス：{currentUser.email || "未登録"}
+        </p>
+        <button
+          type="submit"
+          className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
+        >
+          メールアドレスを保存する
+        </button>
+        {message ? (
+          <p
+            className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+            role={message.ok ? "status" : "alert"}
+          >
+            {message.text}
+          </p>
+        ) : null}
+      </form>
+    </section>
   );
 }
 
