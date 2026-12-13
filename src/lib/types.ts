@@ -1,6 +1,6 @@
-import type { Expense, MonthlyApprover } from "@/lib/expenses";
+import type { Expense, MonthlyApproval, MonthlyApprover } from "@/lib/expenses";
 
-export type { Expense, ExpenseStatus, MonthlyApprover } from "@/lib/expenses";
+export type { Expense, ExpenseStatus, MonthlyApproval, MonthlyApprover } from "@/lib/expenses";
 
 export type Role = "resident" | "admin";
 
@@ -9,11 +9,13 @@ export type MemberProfile = {
   id: string;
   room: string;
   name: string;
+  /** 承認のメールの宛先。自分で設定で登録する。空のときは未登録。 */
+  email: string;
   /** 役割の変更と住人の削除ができる人。住人の追加では付かない。 */
   systemAdmin: boolean;
   /** システム管理代理人。システム管理者と同じ権限を持つのは1名だけ。 */
   deputySystemAdmin: boolean;
-  /** 理事会役員。稼働日の確定と立て替え経費の承認ができる。 */
+  /** 理事会役員。稼働日と立て替え経費の承認だけができる（確定はできない）。 */
   boardOfficer: boolean;
   /** 管理会社の担当。CSVのダウンロードだけができ、担当には入らない。 */
   office: boolean;
@@ -108,6 +110,10 @@ export type StoredState = {
   expenses: Expense[];
   /** 月ごとの立て替え承認担当。未保存のときは、まだ決まっていない。 */
   monthlyApprovers: MonthlyApprover[];
+  /** 月ごとの稼働日の承認。未保存のときは、まだ承認がない。 */
+  workdayApprovals: MonthlyApproval[];
+  /** 月ごとの経費のまとめ承認。未保存のときは、まだ承認がない。 */
+  expenseApprovals: MonthlyApproval[];
 };
 
 export type ActionResult =

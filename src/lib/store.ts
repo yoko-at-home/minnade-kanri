@@ -1,5 +1,9 @@
 import { normalizeConfirmedMonths } from "@/lib/confirmed";
-import { normalizeExpenses, normalizeMonthlyApprovers } from "@/lib/expenses";
+import {
+  normalizeExpenses,
+  normalizeMonthlyApprovals,
+  normalizeMonthlyApprovers,
+} from "@/lib/expenses";
 import {
   DEFAULT_ROLES,
   DEFAULT_ROSTER,
@@ -55,6 +59,8 @@ const SERVER_SNAPSHOT: StoredState = {
   shifts: {},
   expenses: [],
   monthlyApprovers: [],
+  workdayApprovals: [],
+  expenseApprovals: [],
 };
 
 let memory: StoredState | null = null;
@@ -74,7 +80,9 @@ function ensure(): StoredState {
     Array.isArray(memory.weekdayAssignments) &&
     Array.isArray(memory.confirmedMonths) &&
     Array.isArray(memory.expenses) &&
-    Array.isArray(memory.monthlyApprovers)
+    Array.isArray(memory.monthlyApprovers) &&
+    Array.isArray(memory.workdayApprovals) &&
+    Array.isArray(memory.expenseApprovals)
   ) {
     return memory;
   }
@@ -85,6 +93,8 @@ function ensure(): StoredState {
       confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
       expenses: normalizeExpenses(memory.expenses),
       monthlyApprovers: normalizeMonthlyApprovers(memory.monthlyApprovers),
+      workdayApprovals: normalizeMonthlyApprovals(memory.workdayApprovals),
+      expenseApprovals: normalizeMonthlyApprovals(memory.expenseApprovals),
     };
     return memory;
   }
@@ -102,6 +112,8 @@ function ensure(): StoredState {
       shifts: normalizeMap(saved.shifts),
       expenses: normalizeExpenses(saved.expenses),
       monthlyApprovers: normalizeMonthlyApprovers(saved.monthlyApprovers),
+      workdayApprovals: normalizeMonthlyApprovals(saved.workdayApprovals),
+      expenseApprovals: normalizeMonthlyApprovals(saved.expenseApprovals),
     };
   } else {
     const roster = DEFAULT_ROSTER.map((entry) => ({ ...entry }));
@@ -116,6 +128,8 @@ function ensure(): StoredState {
       shifts: seedShifts(),
       expenses: [],
       monthlyApprovers: [],
+      workdayApprovals: [],
+      expenseApprovals: [],
     };
   }
   return memory;
