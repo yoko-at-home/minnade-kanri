@@ -29,6 +29,52 @@ export type MonthlyApprover = {
   memberId: string;
 };
 
+/** 月ごとの承認の記録（稼働日の承認と、経費のまとめ承認で使う）。 */
+export type MonthlyApproval = {
+  year: number;
+  month: number;
+  approvedBy: string;
+  approvedOn: string;
+};
+
+export function normalizeMonthlyApprovals(value: unknown): MonthlyApproval[] {
+  if (!Array.isArray(value)) return [];
+  const result: MonthlyApproval[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Partial<MonthlyApproval>;
+    if (
+      typeof record.year !== "number" ||
+      typeof record.month !== "number" ||
+      typeof record.approvedBy !== "string" ||
+      !record.approvedBy ||
+      typeof record.approvedOn !== "string" ||
+      !record.approvedOn
+    ) {
+      continue;
+    }
+    const key = `${record.year}-${record.month}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({
+      year: record.year,
+      month: record.month,
+      approvedBy: record.approvedBy,
+      approvedOn: record.approvedOn,
+    });
+  }
+  return result;
+}
+
+export function approvalForMonth(
+  approvals: readonly MonthlyApproval[],
+  year: number,
+  month: number,
+): MonthlyApproval | undefined {
+  return approvals.find((item) => item.year === year && item.month === month);
+}
+
 /** 立て替え承認担当者の報酬（月額）。その月の承認担当が決まっている月だけ、月の合計に含める。 */
 export const APPROVER_PAY = 3000;
 

@@ -10,8 +10,8 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { approverForMonth } from "@/lib/expenses";
-import { displayName } from "@/lib/members";
+import { approvalForMonth, approverForMonth } from "@/lib/expenses";
+import { approvalRecipients, displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
   summarizeMonth,
@@ -63,13 +63,13 @@ export function SummaryView() {
     ? members.find((member) => member.id === summary.approverMemberId)
     : undefined;
   const office = Boolean(currentUser?.office);
-  // 理事会役員は集計だけ見られる（ほかの人の行も含む）。
+  // 理事会役員は報酬集計だけ見られる（ほかの人の行も含む）。
   const seesEveryone =
     currentUser?.role === "admin" ||
     Boolean(currentUser?.systemAdmin) ||
     Boolean(currentUser?.boardOfficer);
-  // 稼働日の確定はシステム管理者と理事会役員ができる（代理人と管理者ロールはできない）。
-  const canConfirm = Boolean(currentUser?.systemAdmin || currentUser?.boardOfficer);
+  // 稼働日の確定はシステム管理者だけ（理事会役員は承認だけ。代理人と管理者ロールはできない）。
+  const canConfirm = Boolean(currentUser?.systemAdmin);
   const canExportAll = seesEveryone || office;
   const payees = (confirmed ? membersFromConfirmed(confirmed) : members).filter(
     (member) => !member.office && !member.boardOfficer,
@@ -85,6 +85,7 @@ export function SummaryView() {
   return (
     <div className="flex flex-col gap-4">
       <MonthSwitcher />
+      <h2 className="text-2xl font-bold text-stone-950">報酬集計</h2>
       <p className="text-base leading-relaxed text-stone-700">
         {office
           ? "この月の給与をCSVで保存できます。担当の変更はできません。"
@@ -127,6 +128,8 @@ export function SummaryView() {
           この月の報酬は確定しています。担当は変更できません。
         </p>
       ) : null}
+
+      {office ? null : <WorkdayApprovalSection monthEnded={monthEnded} confirmed={Boolean(confirmed)} />}
 
       {office || !seesEveryone ? null : (
         <>
@@ -245,6 +248,104 @@ export function SummaryView() {
         />
       </section>
     </div>
+  );
+}
+
+/** その月の稼働日の承認（報酬集計タブ）。理事会役員は承認だけ。 */
+function WorkdayApprovalSection({
+  monthEnded,
+  confirmed,
+}: {
+  monthEnded: boolean;
+  confirmed: boolean;
+}) {
+  const {
+    currentUser,
+    members,
+    view,
+    workdayApprovals,
+    monthlyApprovers,
+    approveWorkdays,
+  } = useApp();
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const approval = approvalForMonth(workdayApprovals, view.year, view.month);
+  const approver = approverForMonth(monthlyApprovers, view.year, view.month);
+  const approverMember = approver
+    ? members.find((member) => member.id === approver.memberId)
+    : undefined;
+  const approvedBy = approval
+    ? members.find((member) => member.id === approval.approvedBy)
+    : undefined;
+  const recipients = approvalRecipients(members);
+  const canApprove =
+    Boolean(currentUser?.systemAdmin || currentUser?.boardOfficer) && !approval && !confirmed;
+
+  return (
+    <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
+      <h3 className="text-xl font-bold text-stone-950">
+        稼働日の承認（{monthTitle(view.year, view.month)}）
+      </h3>
+      <p className="text-base leading-relaxed text-stone-700">
+        月末に、理事会役員がこの月の稼働日を確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。
+      </p>
+      <p className="text-base leading-relaxed text-stone-700">
+        今月の承認担当：
+        {approverMember ? displayName(approverMember) : "決まっていません（理事会役員の誰でも承認できます）"}
+      </p>
+      <p className="text-base leading-relaxed text-stone-700">
+        送り先：
+        {recipients.map((entry) => `${entry.label}（${entry.email || "メールアドレス未登録"}）`).join("、")}
+      </p>
+      {approval ? (
+        <p className="text-base font-bold text-[#2a5646]" role="status">
+          {monthTitle(view.year, view.month)}分は
+          {approvedBy ? displayName(approvedBy) : "削除された住人"}さんが
+          {approval.approvedOn
+            ? formatLongDate(parseDateKey(approval.approvedOn))
+            : ""}
+          に承認しました。
+        </p>
+      ) : confirmed ? (
+        <p className="text-base leading-relaxed text-stone-700">
+          この月はすでに確定しています。
+        </p>
+      ) : canApprove ? (
+        <>
+          <button
+            type="button"
+            disabled={!monthEnded}
+            className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646] disabled:bg-stone-200 disabled:text-stone-500"
+            onClick={() => {
+              const result = approveWorkdays(view.year, view.month);
+              setMessage(
+                result.ok
+                  ? { text: "稼働日を承認しました。", ok: true }
+                  : { text: result.reason, ok: false },
+              );
+            }}
+          >
+            この月の稼働日を承認する
+          </button>
+          {!monthEnded ? (
+            <p className="text-base leading-relaxed text-stone-700">
+              この月が終わってから承認できます。
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="text-base leading-relaxed text-stone-700">
+          承認できるのは、システム管理者と理事会役員です。
+        </p>
+      )}
+      {message ? (
+        <p
+          className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

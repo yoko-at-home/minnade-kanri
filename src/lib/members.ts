@@ -7,6 +7,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "iwasaki",
     room: "306",
     name: "岩崎",
+    email: "",
     systemAdmin: true,
     deputySystemAdmin: false,
     boardOfficer: false,
@@ -16,6 +17,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "funamoto",
     room: "309",
     name: "船本",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: false,
@@ -25,6 +27,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "morimoto",
     room: "20x",
     name: "▲▲",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: false,
@@ -34,6 +37,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "matsuura",
     room: "505",
     name: "松谷",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: false,
@@ -43,6 +47,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "office",
     room: "管理会社",
     name: "担当",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: false,
@@ -53,6 +58,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "officer-president",
     room: "理事会",
     name: "理事長",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: true,
@@ -62,6 +68,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "officer-auditor",
     room: "理事会",
     name: "監事",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: true,
@@ -71,6 +78,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
     id: "officer-treasurer",
     room: "理事会",
     name: "会計",
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: true,
@@ -121,6 +129,7 @@ export function normalizeRoster(value: unknown): MemberProfile[] {
       id: entry.id.trim(),
       room: entry.room.trim().slice(0, 10),
       name: entry.name.trim().slice(0, 20),
+      email: normalizeEmail(entry.email),
       systemAdmin: fallback?.systemAdmin ?? false,
       deputySystemAdmin: typeof entry.deputySystemAdmin === "boolean" ? entry.deputySystemAdmin : false,
       boardOfficer: typeof entry.boardOfficer === "boolean" ? entry.boardOfficer : false,
@@ -201,4 +210,34 @@ export function memberLabel(member: Member): string {
   if (member.role === "admin") marks.push("管理者");
   if (marks.length === 0) return displayName(member);
   return `${displayName(member)}（${marks.join("・")}）`;
+}
+
+/** メールアドレスの形。空のときは未登録として扱う。 */
+export function emailError(email: string): string | null {
+  const text = email.trim();
+  if (!text) return null;
+  if (text.length > 100) return "メールアドレスは100文字までです。";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)) {
+    return "メールアドレスの形を確認してください。";
+  }
+  return null;
+}
+
+export function normalizeEmail(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const text = value.trim().slice(0, 100);
+  return emailError(text) ? "" : text;
+}
+
+/** 承認のメールの宛先：管理会社と理事会役員（三役）。メールアドレスが未登録の人も含める。 */
+export function approvalRecipients(
+  members: readonly Member[],
+): { id: string; label: string; email: string }[] {
+  return members
+    .filter((member) => member.office || member.boardOfficer)
+    .map((member) => ({
+      id: member.id,
+      label: member.office ? "管理会社" : displayName(member),
+      email: member.email,
+    }));
 }

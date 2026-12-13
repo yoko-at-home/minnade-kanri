@@ -104,6 +104,7 @@ export function membersFromConfirmed(confirmed: ConfirmedMonth): Member[] {
     id: row.memberId,
     room: row.room,
     name: row.name,
+    email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
     boardOfficer: false,
