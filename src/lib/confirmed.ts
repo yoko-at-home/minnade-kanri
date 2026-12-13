@@ -21,7 +21,15 @@ export function findConfirmedMonth(
 export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isConfirmedMonth).map((month) => ({
-    ...month,
+    year: month.year,
+    month: month.month,
+    confirmedOn: month.confirmedOn,
+    totalSlots: month.totalSlots,
+    filledSlots: month.filledSlots,
+    openSlots: month.openSlots,
+    seekingSlots: month.seekingSlots,
+    confirmedPay: month.confirmedPay,
+    potentialPay: month.potentialPay,
     // 旧データに口座情報が残っていても、ここで落とす。口座情報はアプリでは管理しない。
     rows: month.rows.map((row) => ({
       memberId: row.memberId,
@@ -33,10 +41,7 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
       pay: row.pay,
       adminAtConfirm: row.adminAtConfirm,
     })),
-    // 承認担当者の報酬が入る前の確定データには、決まっていなかったものとして扱う。
-    approverMemberId:
-      typeof month.approverMemberId === "string" ? month.approverMemberId : null,
-    approverPay: typeof month.approverPay === "number" ? month.approverPay : 0,
+    // 旧データに承認担当者の報酬が残っていても、ここで落とす。承認担当はアプリでは管理しない。
   }));
 }
 
@@ -46,9 +51,8 @@ export function buildConfirmedMonth(
   confirmedOn: string,
   days: ShiftDay[],
   members: Member[],
-  approverMemberId?: string | null,
 ): ConfirmedMonth {
-  const summary = summarizeMonth(days, null, members, approverMemberId);
+  const summary = summarizeMonth(days, null, members);
   const rows = members.map((member) => {
     const row = summary.members.find((item) => item.memberId === member.id);
     return {
@@ -73,8 +77,6 @@ export function buildConfirmedMonth(
     seekingSlots: summary.seekingSlots,
     confirmedPay: summary.confirmedPay,
     potentialPay: summary.potentialPay,
-    approverMemberId: summary.approverMemberId,
-    approverPay: summary.approverPay,
   };
 }
 
@@ -86,8 +88,6 @@ export function summaryFromConfirmed(confirmed: ConfirmedMonth): MonthSummary {
     seekingSlots: confirmed.seekingSlots,
     confirmedPay: confirmed.confirmedPay,
     potentialPay: confirmed.potentialPay,
-    approverPay: confirmed.approverPay ?? 0,
-    approverMemberId: confirmed.approverMemberId ?? null,
     members: confirmed.rows.map((row) => ({
       memberId: row.memberId,
       count: row.count,

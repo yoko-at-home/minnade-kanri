@@ -22,13 +22,6 @@ export type Expense = {
   settledOn: string | null;
 };
 
-/** 月ごとの立て替え承認担当（理事会役員1名）。 */
-export type MonthlyApprover = {
-  year: number;
-  month: number;
-  memberId: string;
-};
-
 /** 月ごとの承認の記録（稼働日の承認と、経費のまとめ承認で使う）。 */
 export type MonthlyApproval = {
   year: number;
@@ -74,9 +67,6 @@ export function approvalForMonth(
 ): MonthlyApproval | undefined {
   return approvals.find((item) => item.year === year && item.month === month);
 }
-
-/** 立て替え承認担当者の報酬（月額）。その月の承認担当が決まっている月だけ、月の合計に含める。 */
-export const APPROVER_PAY = 3000;
 
 export function expenseStatusLabel(status: ExpenseStatus): string {
   if (status === "approved") return "承認済み";
@@ -130,29 +120,6 @@ function normalizeExpense(value: Expense): Expense {
 export function normalizeExpenses(value: unknown): Expense[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isExpense).map(normalizeExpense);
-}
-
-export function normalizeMonthlyApprovers(value: unknown): MonthlyApprover[] {
-  if (!Array.isArray(value)) return [];
-  const result: MonthlyApprover[] = [];
-  const seen = new Set<string>();
-  for (const entry of value) {
-    if (!entry || typeof entry !== "object") continue;
-    const record = entry as Partial<MonthlyApprover>;
-    if (
-      typeof record.year !== "number" ||
-      typeof record.month !== "number" ||
-      typeof record.memberId !== "string" ||
-      !record.memberId
-    ) {
-      continue;
-    }
-    const key = `${record.year}-${record.month}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push({ year: record.year, month: record.month, memberId: record.memberId });
-  }
-  return result;
 }
 
 function expenseCsvCell(value: string): string {
@@ -214,14 +181,6 @@ export function expenseCsv(
 export function expenseCsvFilename(year: number, month: number): string {
   const monthNumber = String(month + 1).padStart(2, "0");
   return `経費-${year}-${monthNumber}.csv`;
-}
-
-export function approverForMonth(
-  approvers: readonly MonthlyApprover[],
-  year: number,
-  month: number,
-): MonthlyApprover | undefined {
-  return approvers.find((item) => item.year === year && item.month === month);
 }
 
 /**

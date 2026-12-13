@@ -12,13 +12,11 @@ import {
 import { buildConfirmedMonth, findConfirmedMonth, monthHasEnded } from "@/lib/confirmed";
 import {
   approvalForMonth,
-  approverForMonth,
   LOCAL_STORAGE_BUDGET,
   normalizeExpenses,
   normalizeMonthlyApprovals,
   type Expense,
   type MonthlyApproval,
-  type MonthlyApprover,
 } from "@/lib/expenses";
 import {
   ADMIN_LIMIT,
@@ -105,10 +103,6 @@ type AppContextValue = {
   setMyEmail: (email: string) => ActionResult;
   /** 立て替え経費の申請。 */
   expenses: Expense[];
-  /** 月ごとの立て替え承認担当。 */
-  monthlyApprovers: MonthlyApprover[];
-  /** その月の立て替え承認担当を決める。nullで決めない（決めていない月は理事会役員の誰でも承認できる）。システム管理者だけが使える。 */
-  setMonthlyApprover: (year: number, month: number, memberId: string | null) => ActionResult;
   submitExpense: (input: {
     date: string;
     item: string;
@@ -201,7 +195,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     weekdayAssignments,
     confirmedMonths,
     expenses,
-    monthlyApprovers,
     workdayApprovals,
     expenseApprovals,
   } = stored;
@@ -264,20 +257,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return null;
     };
 
-    /** 承認できる人：システム管理者と理事会役員。月の承認担当が決まっている月は、その人だけ。 */
-    const canApproveMonth = (year: number, month: number): ActionResult | null => {
+    /** 承認できる人：システム管理者と理事会役員。承認する人は役員同士で決める（アプリでは決めない）。 */
+    const canApproveMonth = (): ActionResult | null => {
       if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
         return { ok: false, reason: "承認できるのはシステム管理者と理事会役員です。" };
-      }
-      if (currentUser?.boardOfficer && !currentUser?.systemAdmin) {
-        const approver = approverForMonth(monthlyApprovers, year, month);
-        if (approver && approver.memberId !== currentUser.id) {
-          const name = memberById(approver.memberId);
-          return {
-            ok: false,
-            reason: `この月の承認担当は${name ? `${name.room} ${name.name}` : "決まっている人"}です。`,
-          };
-        }
       }
       return null;
     };
@@ -289,11 +272,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weekdayAssignments,
       confirmedMonths,
       expenses: normalizeExpenses(expenses),
-      monthlyApprovers,
       workdayApprovals: normalizeMonthlyApprovals(workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(expenseApprovals),
       approveWorkdays(year, month) {
-        const allowed = canApproveMonth(year, month);
+        const allowed = canApproveMonth();
         if (allowed) return allowed;
         if (!monthHasEnded(year, month, clock.year, clock.month)) {
           return { ok: false, reason: "この月が終わってから承認できます。" };
@@ -314,7 +296,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return success;
       },
       approveExpensesMonth(year, month) {
-        const allowed = canApproveMonth(year, month);
+        const allowed = canApproveMonth();
         if (allowed) return allowed;
         if (approvalForMonth(normalizeMonthlyApprovals(expenseApprovals), year, month)) {
           return { ok: false, reason: "この月の経費は、すでにまとめて承認しています。" };
@@ -366,15 +348,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, reason: "この月の報酬は、すでに確定しています。" };
         }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
-        // 確定した時点の承認担当者と報酬を、確定の記録に残す。
-        const approver = approverForMonth(monthlyApprovers, year, month);
         const snapshot = buildConfirmedMonth(
           year,
           month,
           clock.dateKey,
           days,
           members.filter((member) => !member.office && !member.boardOfficer),
-          approver?.memberId ?? null,
         );
         updateStore((current) => ({
           ...current,
@@ -537,27 +516,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         return success;
       },
-      setMonthlyApprover(year, month, memberId) {
-        if (!currentUser?.systemAdmin) {
-          return { ok: false, reason: "承認担当を決められるのはシステム管理者です。" };
-        }
-        if (memberId) {
-          const target = memberById(memberId);
-          if (!target || !target.boardOfficer) {
-            return { ok: false, reason: "理事会役員の中から選んでください。" };
-          }
-        }
-        updateStore((current) => ({
-          ...current,
-          monthlyApprovers: [
-            ...current.monthlyApprovers.filter(
-              (item) => item.year !== year || item.month !== month,
-            ),
-            ...(memberId ? [{ year, month, memberId }] : []),
-          ],
-        }));
-        return success;
-      },
       submitExpense(input) {
         if (!currentUser) {
           return { ok: false, reason: "先に本人を選んでください。" };
@@ -585,7 +543,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           weekdayAssignments,
           confirmedMonths,
           expenses,
-          monthlyApprovers,
         }).length;
         if (storedSize + input.receipt.length > LOCAL_STORAGE_BUDGET) {
           return {
@@ -625,16 +582,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (!currentUser?.systemAdmin && !currentUser?.boardOfficer) {
           return { ok: false, reason: "承認できるのはシステム管理者と理事会役員です。" };
-        }
-        if (currentUser?.boardOfficer && !currentUser?.systemAdmin) {
-          const approver = approverForMonth(monthlyApprovers, expense.year, expense.month);
-          if (approver && approver.memberId !== currentUser.id) {
-            const name = memberById(approver.memberId);
-            return {
-              ok: false,
-              reason: `この月の承認担当は${name ? `${name.room} ${name.name}` : "決まっている人"}です。`,
-            };
-          }
         }
         updateStore((current) => ({
           ...current,
@@ -683,9 +630,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...current,
             roster: current.roster.filter((entry) => entry.id !== memberId),
             roles,
-            monthlyApprovers: current.monthlyApprovers.filter(
-              (item) => item.memberId !== memberId,
-            ),
             weekdayAssignments: current.weekdayAssignments.filter(
               (item) => item.memberId !== memberId,
             ),
@@ -961,7 +905,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     weekdayAssignments,
     confirmedMonths,
     expenses,
-    monthlyApprovers,
     workdayApprovals,
     expenseApprovals,
     clock.dateKey,

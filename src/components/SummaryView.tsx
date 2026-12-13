@@ -10,7 +10,7 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { approvalForMonth, approverForMonth } from "@/lib/expenses";
+import { approvalForMonth } from "@/lib/expenses";
 import { approvalRecipients, displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
@@ -34,19 +34,15 @@ export function SummaryView() {
     shiftsForMonth,
     confirmedMonths,
     confirmMonth,
-    monthlyApprovers,
   } = useApp();
   const monthDays = shiftsForMonth(view.year, view.month);
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
-  // その月の立て替え承認担当者。決まっていない月は報酬0円。
-  const approver = approverForMonth(monthlyApprovers, view.year, view.month);
   // 理事会役員は管理人ではないので、労働報酬の集計には入れない。
   const managers = members.filter((member) => !member.office && !member.boardOfficer);
   const liveSummary = summarizeMonth(
     monthDays,
     currentUser?.id ?? null,
     managers,
-    approver?.memberId ?? null,
   );
   // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
   const yearSummaries = Array.from({ length: 12 }, (_, monthIndex) =>
@@ -58,10 +54,6 @@ export function SummaryView() {
   );
   const pool = welfarePool(yearSummaries, members);
   const summary = confirmed ? summaryFromConfirmed(confirmed) : liveSummary;
-  // 表示する承認担当者は、確定した月は確定した時点の人、まだの月は今の人。
-  const approverMember = summary.approverMemberId
-    ? members.find((member) => member.id === summary.approverMemberId)
-    : undefined;
   const office = Boolean(currentUser?.office);
   // 理事会役員は報酬集計だけ見られる（ほかの人の行も含む）。
   const seesEveryone =
@@ -166,17 +158,12 @@ export function SummaryView() {
             <p className="mt-1 text-3xl font-bold text-[#4a6890]">
               {formatYen(summary.confirmedPay)}
             </p>
-            <p className="mt-3 text-base leading-relaxed text-stone-800">
-              立て替え承認担当者の報酬{" "}
-              {formatYen(summary.approverPay)}
-              {approverMember ? `（${displayName(approverMember)}）` : "（決まっていません）"}
-            </p>
             <p className="mt-1 text-lg font-bold text-[#4a6890]">
-              月の合計 {formatYen(summary.confirmedPay + summary.approverPay)}
+              月の合計 {formatYen(summary.confirmedPay)}
             </p>
             <p className="mt-3 text-base leading-relaxed text-stone-800">
               空き枠もすべて埋まった場合は{" "}
-              {formatYen(summary.potentialPay + summary.approverPay)} です。
+              {formatYen(summary.potentialPay)} です。
             </p>
           </section>
         </>
@@ -322,15 +309,10 @@ function WorkdayApprovalSection({
     members,
     view,
     workdayApprovals,
-    monthlyApprovers,
     approveWorkdays,
   } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const approval = approvalForMonth(workdayApprovals, view.year, view.month);
-  const approver = approverForMonth(monthlyApprovers, view.year, view.month);
-  const approverMember = approver
-    ? members.find((member) => member.id === approver.memberId)
-    : undefined;
   const approvedBy = approval
     ? members.find((member) => member.id === approval.approvedBy)
     : undefined;
@@ -347,8 +329,7 @@ function WorkdayApprovalSection({
         月末に、理事会役員がこの月の稼働日を確認して承認します。承認すると、管理会社と三役にメールを送ります。自動で送るのは、バックエンドを入れてからになります。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
-        今月の承認担当：
-        {approverMember ? displayName(approverMember) : "決まっていません（理事会役員の誰でも承認できます）"}
+        承認する人は、理事会役員同士で決めます。理事会役員の誰でも承認できます。
       </p>
       <p className="text-base leading-relaxed text-stone-700">
         送り先：

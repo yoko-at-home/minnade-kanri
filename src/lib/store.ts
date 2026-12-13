@@ -2,7 +2,6 @@ import { normalizeConfirmedMonths } from "@/lib/confirmed";
 import {
   normalizeExpenses,
   normalizeMonthlyApprovals,
-  normalizeMonthlyApprovers,
 } from "@/lib/expenses";
 import {
   DEFAULT_ROLES,
@@ -58,7 +57,6 @@ const SERVER_SNAPSHOT: StoredState = {
   confirmedMonths: [],
   shifts: {},
   expenses: [],
-  monthlyApprovers: [],
   workdayApprovals: [],
   expenseApprovals: [],
 };
@@ -80,7 +78,6 @@ function ensure(): StoredState {
     Array.isArray(memory.weekdayAssignments) &&
     Array.isArray(memory.confirmedMonths) &&
     Array.isArray(memory.expenses) &&
-    Array.isArray(memory.monthlyApprovers) &&
     Array.isArray(memory.workdayApprovals) &&
     Array.isArray(memory.expenseApprovals)
   ) {
@@ -92,7 +89,6 @@ function ensure(): StoredState {
       weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments),
       confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
       expenses: normalizeExpenses(memory.expenses),
-      monthlyApprovers: normalizeMonthlyApprovers(memory.monthlyApprovers),
       workdayApprovals: normalizeMonthlyApprovals(memory.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(memory.expenseApprovals),
     };
@@ -111,7 +107,6 @@ function ensure(): StoredState {
       confirmedMonths: normalizeConfirmedMonths(saved.confirmedMonths),
       shifts: normalizeMap(saved.shifts),
       expenses: normalizeExpenses(saved.expenses),
-      monthlyApprovers: normalizeMonthlyApprovers(saved.monthlyApprovers),
       workdayApprovals: normalizeMonthlyApprovals(saved.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(saved.expenseApprovals),
     };
@@ -127,7 +122,6 @@ function ensure(): StoredState {
       confirmedMonths: [],
       shifts: seedShifts(),
       expenses: [],
-      monthlyApprovers: [],
       workdayApprovals: [],
       expenseApprovals: [],
     };
