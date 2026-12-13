@@ -203,6 +203,30 @@ export function profileError(
   return null;
 }
 
+function roomSortKey(room: string): number {
+  const digits = room.match(/\d+/);
+  return digits ? Number(digits[0]) : Number.POSITIVE_INFINITY;
+}
+
+/** 管理画面の並び。部屋番号の若い順。番号の無い人はその次。理事会役員は末尾。 */
+export function manageMemberOrder<T extends { room: string; boardOfficer: boolean }>(
+  members: readonly T[],
+): T[] {
+  return members
+    .map((member, index) => ({ member, index }))
+    .sort((left, right) => {
+      if (left.member.boardOfficer !== right.member.boardOfficer) {
+        return left.member.boardOfficer ? 1 : -1;
+      }
+      const room = roomSortKey(left.member.room) - roomSortKey(right.member.room);
+      if (room !== 0) return room;
+      const label = left.member.room.localeCompare(right.member.room, "ja");
+      if (label !== 0) return label;
+      return left.index - right.index;
+    })
+    .map((item) => item.member);
+}
+
 export function displayName(member: Pick<Member, "room" | "name"> & { office?: boolean }): string {
   if (member.office) return "管理会社";
   return `${member.room} ${member.name}`;

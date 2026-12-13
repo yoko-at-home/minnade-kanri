@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { EmailSettingsSection } from "@/components/EmailSettingsSection";
 import { useApp } from "@/context/AppContext";
-import { displayName } from "@/lib/members";
+import { displayName, manageMemberOrder } from "@/lib/members";
 import { addMonths, monthTitle } from "@/lib/schedule";
 import {
   assignmentsForMonth,
@@ -113,7 +113,7 @@ export function ManageView() {
         {editingId ? null : <Status message={message} />}
       </form>
 
-      {members.map((member) => {
+      {manageMemberOrder(members).map((member) => {
         const isAdmin = member.role === "admin";
         const editing = editingId === member.id;
         return (

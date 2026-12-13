@@ -12,11 +12,11 @@ export function monthHasEnded(
   return year < todayYear || (year === todayYear && month < todayMonth);
 }
 
-export function findConfirmedMonth(
-  months: readonly ConfirmedMonth[],
+export function findConfirmedMonth<T extends { year: number; month: number }>(
+  months: readonly T[],
   year: number,
   month: number,
-): ConfirmedMonth | undefined {
+): T | undefined {
   return months.find((item) => item.year === year && item.month === month);
 }
 

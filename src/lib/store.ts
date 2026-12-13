@@ -1,4 +1,4 @@
-import { normalizeConfirmedMonths } from "@/lib/confirmed";
+import { findConfirmedMonth, normalizeConfirmedMonths } from "@/lib/confirmed";
 import {
   normalizeExpenses,
   normalizeMonthlyApprovals,
@@ -10,7 +10,7 @@ import {
   normalizeRoster,
 } from "@/lib/members";
 import { localShiftStore } from "@/lib/persistence";
-import { normalizeRecord, toDateKey } from "@/lib/schedule";
+import { normalizeRecord, parseDateKey, toDateKey } from "@/lib/schedule";
 import { normalizeWeekdayAssignments } from "@/lib/weekdayAssignments";
 import { seedShifts } from "@/lib/seed";
 import type { ShiftRecord, StoredState } from "@/lib/types";
@@ -64,15 +64,22 @@ const SERVER_SNAPSHOT: StoredState = {
 let memory: StoredState | null = null;
 const listeners = new Set<() => void>();
 
-function normalizeMap(
+export function normalizeMap(
   shifts: Record<string, ShiftRecord>,
   validMemberIds?: ReadonlySet<string>,
+  confirmedMonths: readonly { year: number; month: number }[] = [],
 ): Record<string, ShiftRecord> {
   const next: Record<string, ShiftRecord> = {};
   for (const [dateKey, record] of Object.entries(shifts)) {
     const normalized = normalizeRecord(record);
-    // 名簿にいない人（削除した見本ユーザーなど）の担当は、空き枠に戻す。
-    if (validMemberIds) {
+    const date = parseDateKey(dateKey);
+    const confirmed = findConfirmedMonth(
+      confirmedMonths,
+      date.getFullYear(),
+      date.getMonth(),
+    );
+    // 名簿にいない人の担当は空き枠に戻す。確定済みの月は、消した人の担当も残す。
+    if (validMemberIds && !confirmed) {
       for (const slot of normalized.slots) {
         if (slot.assigneeId && !validMemberIds.has(slot.assigneeId)) {
           slot.assigneeId = null;
@@ -98,14 +105,15 @@ function ensure(): StoredState {
   }
   if (memory?.roster) {
     const memberIds = new Set(memory.roster.map((entry) => entry.id));
+    const confirmedMonths = normalizeConfirmedMonths(memory.confirmedMonths);
     memory = {
       ...memory,
       weekdayAssignments: normalizeWeekdayAssignments(memory.weekdayAssignments, memberIds),
-      confirmedMonths: normalizeConfirmedMonths(memory.confirmedMonths),
+      confirmedMonths,
       expenses: normalizeExpenses(memory.expenses),
       workdayApprovals: normalizeMonthlyApprovals(memory.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(memory.expenseApprovals),
-      shifts: normalizeMap(memory.shifts, memberIds),
+      shifts: normalizeMap(memory.shifts, memberIds, confirmedMonths),
     };
     return memory;
   }
@@ -114,14 +122,15 @@ function ensure(): StoredState {
     const roster = normalizeRoster(saved.roster);
     const roles = normalizeRoles(saved.roles, roster);
     const memberIds = new Set(roster.map((entry) => entry.id));
+    const confirmedMonths = normalizeConfirmedMonths(saved.confirmedMonths);
     memory = {
       version: 1,
       currentUserId: saved.currentUserId,
       roster,
       roles,
       weekdayAssignments: normalizeWeekdayAssignments(saved.weekdayAssignments, memberIds),
-      confirmedMonths: normalizeConfirmedMonths(saved.confirmedMonths),
-      shifts: normalizeMap(saved.shifts, memberIds),
+      confirmedMonths,
+      shifts: normalizeMap(saved.shifts, memberIds, confirmedMonths),
       expenses: normalizeExpenses(saved.expenses),
       workdayApprovals: normalizeMonthlyApprovals(saved.workdayApprovals),
       expenseApprovals: normalizeMonthlyApprovals(saved.expenseApprovals),

@@ -10,7 +10,7 @@ import {
   monthHasEnded,
   summaryFromConfirmed,
 } from "@/lib/confirmed";
-import { approvalForMonth, approvalRewardsForMonth } from "@/lib/expenses";
+import { approvalForMonth, approvalRewardsForMonth, reimbursementTotals } from "@/lib/expenses";
 import { approvalRecipients, displayName } from "@/lib/members";
 import { formatLongDate, formatYen, monthTitle, parseDateKey } from "@/lib/schedule";
 import {
@@ -35,6 +35,7 @@ export function SummaryView() {
     confirmedMonths,
     confirmMonth,
     workdayApprovals,
+    expenses,
   } = useApp();
   const monthDays = shiftsForMonth(view.year, view.month);
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
@@ -77,6 +78,10 @@ export function SummaryView() {
   const exportMembers = canExportAll
     ? payees
     : payees.filter((member) => member.id === currentUser?.id);
+  const monthReimbursements = reimbursementTotals(expenses, view.year, view.month);
+  const exportReimbursements = canExportAll
+    ? monthReimbursements
+    : monthReimbursements.filter((item) => item.memberId === currentUser?.id);
   const listed = seesEveryone
     ? payees
     : payees.filter((member) => member.id === currentUser?.id);
@@ -122,6 +127,8 @@ export function SummaryView() {
             view.month,
             summary,
             exportMembers,
+            canExportAll ? members : undefined,
+            exportReimbursements,
             canExportAll ? undefined : currentUser?.room,
           )
         }
@@ -132,10 +139,10 @@ export function SummaryView() {
       </button>
       <p className="text-base leading-relaxed text-stone-700">
         {office
-          ? "管理会社は、全員の報酬が入ったファイルを保存します。"
+          ? "管理会社は、全員の報酬が入ったファイルを保存します。承認済みと精算済みの立て替えも、その人の支払い合計に足します。未承認は入りません。"
           : seesEveryone
-            ? "管理者、システム管理者、理事会役員は、全員の報酬が入ったファイルを保存します。"
-            : "管理人は、自分の行だけを保存します。"}
+            ? "管理者、システム管理者、理事会役員は、全員の報酬が入ったファイルを保存します。承認済みと精算済みの立て替えも、その人の支払い合計に足します。未承認は入りません。"
+            : "管理人は、自分の行だけを保存します。自分の承認済みと精算済みの立て替えも、支払い合計に足します。"}
       </p>
       {office ? null : canConfirm ? (
         <ConfirmReward
@@ -504,9 +511,11 @@ function downloadSummary(
   month: number,
   summary: MonthSummary,
   members: Member[],
+  approverDirectory?: readonly Member[],
+  reimbursements?: readonly { memberId: string; amount: number }[],
   room?: string,
 ) {
-  const csv = `\uFEFF${summaryCsv(year, month, summary, members)}`;
+  const csv = `\uFEFF${summaryCsv(year, month, summary, members, approverDirectory, reimbursements)}`;
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

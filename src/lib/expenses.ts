@@ -225,6 +225,23 @@ export function expenseCsv(
   return lines.map((line) => line.map(expenseCsvCell).join(",")).join("\r\n");
 }
 
+/** その月に承認された立て替え（承認済みと精算済み）。未承認は支払いに入れない。 */
+export type ReimbursementTotal = { memberId: string; amount: number };
+
+export function reimbursementTotals(
+  expenses: readonly Expense[],
+  year: number,
+  month: number,
+): ReimbursementTotal[] {
+  const sums = new Map<string, number>();
+  for (const expense of expenses) {
+    if (expense.year !== year || expense.month !== month) continue;
+    if (expense.status !== "approved" && expense.status !== "settled") continue;
+    sums.set(expense.submittedBy, (sums.get(expense.submittedBy) ?? 0) + expense.amount);
+  }
+  return [...sums.entries()].map(([memberId, amount]) => ({ memberId, amount }));
+}
+
 export function expenseCsvFilename(year: number, month: number): string {
   const monthNumber = String(month + 1).padStart(2, "0");
   return `経費-${year}-${monthNumber}.csv`;

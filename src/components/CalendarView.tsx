@@ -54,7 +54,7 @@ function groupByWeek(
 }
 
 export function CalendarView() {
-  const { members, view, todayKey, shiftsForMonth } = useApp();
+  const { currentUser, members, view, todayKey, shiftsForMonth } = useApp();
   const [monthView, setMonthView] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const closeShift = useCallback(() => setSelected(null), []);
@@ -109,6 +109,15 @@ export function CalendarView() {
     window.addEventListener("scroll", markActiveWeek, { passive: true });
     return () => window.removeEventListener("scroll", markActiveWeek);
   }, [monthView, weekIds, weekNavHeight]);
+
+  const officerOnly = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
+  if (officerOnly) {
+    return (
+      <p className="text-base leading-relaxed text-stone-700">
+        理事会役員が行うのは、報酬集計での稼働日の承認だけです。
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

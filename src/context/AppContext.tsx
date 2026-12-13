@@ -765,8 +765,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
         if (!currentUser) return { ok: false, reason: "先に本人を選んでください。" };
-        if (currentUser.office) {
+        if (!currentUser.systemAdmin && currentUser.office) {
           return { ok: false, reason: "管理会社の担当は、人数を変えられません。" };
+        }
+        if (!currentUser.systemAdmin && currentUser.boardOfficer) {
+          return { ok: false, reason: "理事会役員は、人数を変えられません。" };
         }
         const day = dayFrom(dateKey, shifts);
         if (capacity === 1 && day.slots[1]?.assigneeId) {

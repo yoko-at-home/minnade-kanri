@@ -1,6 +1,6 @@
 "use client";
 
-import { Shield, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { GarbageBadge } from "@/components/GarbageBadge";
 import { useApp } from "@/context/AppContext";
@@ -24,8 +24,15 @@ export function ShiftModal({
   const meta = GARBAGE_META[day.garbageType];
   const handover = app.previousHandover(dateKey);
   const isManager = Boolean(app.currentUser && !app.currentUser.boardOfficer && !app.currentUser.office);
+  const officerOnly = Boolean(app.currentUser?.boardOfficer && !app.currentUser?.systemAdmin);
   const mine = day.slots.some((slot) => slot.assigneeId === app.currentUser?.id);
   const locked = app.isMonthConfirmed(date.getFullYear(), date.getMonth());
+  const canSetCapacity = Boolean(
+    app.currentUser &&
+      !locked &&
+      (app.currentUser.systemAdmin ||
+        (!app.currentUser.boardOfficer && !app.currentUser.office)),
+  );
 
   const [note, setNote] = useState(day.note);
   const [memo, setMemo] = useState(day.handover);
@@ -167,7 +174,7 @@ export function ShiftModal({
                         交代してください🙏
                       </p>
                     ) : null}
-                    {canClaim && !locked ? (
+                    {canClaim && !locked && !officerOnly ? (
                       <button
                         type="button"
                         className="mt-3 h-14 w-full rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
@@ -204,7 +211,7 @@ export function ShiftModal({
               })}
             </section>
 
-            {app.currentUser && !app.currentUser.office && !locked ? (
+            {canSetCapacity ? (
               <section className="rounded-2xl bg-white p-4">
                 <SwitchRow
                   label="複数名で担当する（2名体制・台風の翌日など）"
@@ -248,11 +255,7 @@ export function ShiftModal({
             ) : null}
 
             {isManager && !locked ? (
-              <section className="flex flex-col gap-3 rounded-2xl border-2 border-[#b7cbe4] bg-[#f3f7fc] p-4">
-                <h3 className="flex items-center gap-2 text-lg font-bold text-[#4a6890]">
-                  <Shield aria-hidden size={22} />
-                  管理人の操作
-                </h3>
+              <div className="flex flex-col gap-3">
                 <label className="text-base font-bold text-stone-900" htmlFor="manager-note">
                   備考の編集
                 </label>
@@ -323,7 +326,7 @@ export function ShiftModal({
                     </select>
                   </label>
                 ))}
-              </section>
+              </div>
             ) : null}
 
             {saved ? (
