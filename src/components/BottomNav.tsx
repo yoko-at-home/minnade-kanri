@@ -1,8 +1,9 @@
 "use client";
 
-import { CalendarDays, Receipt, Shield, Wallet } from "lucide-react";
+import { CalendarDays, Receipt, Settings, Shield, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useApp } from "@/context/AppContext";
 
 /** 「管理」はログイン中の全員に表示する。労働報酬は「報酬集計」、立て替え経費は「経費精算」で分ける。 */
 const items = [
@@ -12,13 +13,27 @@ const items = [
   { href: "/manage", label: "管理", icon: Shield },
 ];
 
+/**
+ * 理事会役員の下のボタンは、報酬集計 / 経費精算 / 設定の3つ。
+ * カレンダーと管理は出さない。管理の代わりに設定（メールアドレスだけ）を出す。
+ * システム管理者は、役員の枠を持っていても全員のボタンを使う。
+ */
+const officerItems = [
+  { href: "/summary", label: "報酬集計", icon: Wallet },
+  { href: "/expenses", label: "経費精算", icon: Receipt },
+  { href: "/settings", label: "設定", icon: Settings },
+];
+
 export function BottomNav() {
   const pathname = usePathname();
+  const { currentUser } = useApp();
+  const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
+  const visible = isOfficer ? officerItems : items;
 
   return (
     <nav className="sticky bottom-0 z-20 border-t border-[#efe3d4] bg-white pb-[env(safe-area-inset-bottom)]">
-      <ul className="grid grid-cols-4">
-        {items.map((item) => {
+      <ul className={visible.length > 3 ? "grid grid-cols-4" : "grid grid-cols-3"}>
+        {visible.map((item) => {
           const active = pathname === item.href;
           const Icon = item.icon;
           return (
