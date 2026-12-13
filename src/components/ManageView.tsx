@@ -13,10 +13,12 @@ import {
 import type { Member, Role } from "@/lib/types";
 
 export function ManageView() {
-  const { currentUser, members, setMemberRole, setBoardOfficer, addMember, updateMember, removeMember } = useApp();
+  const { currentUser, members, setMemberRole, setBoardOfficer, addMember, addBoardOfficer, updateMember, removeMember } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const [room, setRoom] = useState("");
   const [name, setName] = useState("");
+  const [officerRoom, setOfficerRoom] = useState("");
+  const [officerName, setOfficerName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editRoom, setEditRoom] = useState("");
   const [editName, setEditName] = useState("");
@@ -45,7 +47,7 @@ export function ManageView() {
     <div className="flex flex-col gap-4">
       <h2 className="text-2xl font-bold text-stone-950">住人の管理</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は、システム管理者だけが決められます。
+        住人の追加、部屋と名前の編集、翌月の曜日担当ができます。役割の変更と住人の削除は、システム管理者だけができます。管理者は2人までです。管理者にすると、備考、午後の立会い、代わりの担当登録ができます。全員の報酬は同じ金額です。報酬の振込は管理会社が管理費引き落としに使っている口座を使い、アプリでは口座情報を管理しません。理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加します。
       </p>
 
       <DeputySection />
@@ -96,6 +98,54 @@ export function ManageView() {
         {editingId ? null : <Status message={message} />}
       </form>
 
+      {isSystemAdmin ? (
+        <form
+          className="flex flex-col gap-3 rounded-2xl border border-[#efe3d4] bg-white p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const result = addBoardOfficer(officerRoom, officerName);
+            report(result, "理事会役員を追加しました");
+            if (result.ok) {
+              setOfficerRoom("");
+              setOfficerName("");
+            }
+          }}
+        >
+          <h3 className="text-xl font-bold text-stone-950">理事会役員を追加</h3>
+          <p className="text-base leading-relaxed text-stone-700">
+            理事会役員は管理人ではないので、住人の追加とは別にここで追加します。役員は担当には入らず、労働報酬もありません。部屋がなければ空欄のままで「理事会」になります。見本で入っている理事長・監事・会計は、名前と部屋をあとから直してください。
+          </p>
+          <label className="text-base font-bold text-stone-900" htmlFor="new-officer-room">
+            部屋（空欄のときは「理事会」）
+          </label>
+          <input
+            id="new-officer-room"
+            value={officerRoom}
+            onChange={(event) => setOfficerRoom(event.target.value)}
+            autoComplete="off"
+            placeholder="理事会"
+            className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
+          />
+          <label className="text-base font-bold text-stone-900" htmlFor="new-officer-name">
+            名前（役職でも可）
+          </label>
+          <input
+            id="new-officer-name"
+            value={officerName}
+            onChange={(event) => setOfficerName(event.target.value)}
+            autoComplete="off"
+            placeholder="例：理事長"
+            className="h-14 rounded-2xl border-2 border-stone-300 px-4 text-lg"
+          />
+          <button
+            type="submit"
+            className="min-h-14 rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"
+          >
+            役員を追加する
+          </button>
+        </form>
+      ) : null}
+
       {members.map((member) => {
         const isAdmin = member.role === "admin";
         const editing = editingId === member.id;
@@ -105,7 +155,13 @@ export function ManageView() {
               <div>
                 <h3 className="text-xl font-bold text-stone-950">{displayName(member)}</h3>
                 <p className="mt-1 text-base text-stone-700">
-                  {member.office ? "管理会社" : isAdmin ? "管理者" : "住人"}
+                  {member.office
+                    ? "管理会社"
+                    : member.boardOfficer
+                      ? "理事会役員"
+                      : isAdmin
+                        ? "管理者"
+                        : "住人"}
                 </p>
                 {member.systemAdmin ? (
                   <p className="mt-1 text-base text-stone-700">システム管理者です。役割の変更と住人の削除ができます。</p>
@@ -252,7 +308,10 @@ function DeputySection() {
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const systemAdmin = members.find((member) => member.systemAdmin);
   const deputy = members.find((member) => member.deputySystemAdmin);
-  const candidates = members.filter((member) => !member.office && !member.systemAdmin);
+  // 代理人は管理人の中から選ぶ。理事会役員は管理人ではないので候補に出ない。
+  const candidates = members.filter(
+    (member) => !member.office && !member.systemAdmin && !member.boardOfficer,
+  );
   const isSystemAdmin = Boolean(currentUser?.systemAdmin);
 
   function change(value: string) {
@@ -405,7 +464,8 @@ function WeekdayAssignmentSection() {
   const [savedOnce, setSavedOnce] = useState(false);
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
 
-  const candidates = members.filter((member) => !member.office);
+  // 曜日担当は管理人の中から選ぶ。理事会役員は管理人ではないので候補に出ない。
+  const candidates = members.filter((member) => !member.office && !member.boardOfficer);
 
   function pick(weekday: WorkWeekday, memberId: string) {
     setDraft((current) => ({ ...current, [weekday]: memberId }));

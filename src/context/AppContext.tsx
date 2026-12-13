@@ -82,6 +82,8 @@ type AppContextValue = {
   /** 理事会役員にする・外す。システム管理者だけが使える。 */
   setBoardOfficer: (memberId: string, value: boolean) => ActionResult;
   addMember: (room: string, name: string) => ActionResult;
+  /** 理事会役員を別に1名追加する。部屋は空欄のとき「理事会」になる。システム管理者だけが使える。 */
+  addBoardOfficer: (room: string, name: string) => ActionResult;
   updateMember: (memberId: string, edits: MemberEdits) => ActionResult;
   removeMember: (memberId: string) => ActionResult;
   weekdayAssignments: WeekdayAssignment[];
@@ -273,7 +275,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           month,
           clock.dateKey,
           days,
-          members.filter((member) => !member.office),
+          members.filter((member) => !member.office && !member.boardOfficer),
           approver?.memberId ?? null,
         );
         updateStore((current) => ({
@@ -342,6 +344,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }));
         return success;
       },
+      addBoardOfficer(room, name) {
+        // 理事会役員は管理人ではないので、住人の追加とは別に、システム管理者だけが追加する。
+        if (!currentUser?.systemAdmin) {
+          return { ok: false, reason: "理事会役員を追加できるのはシステム管理者です。" };
+        }
+        const roomText = room.trim() || "理事会";
+        const reason = profileError({ room: roomText, name }, roster, undefined, true);
+        if (reason) return { ok: false, reason };
+        const id = `officer-${crypto.randomUUID()}`;
+        updateStore((current) => ({
+          ...current,
+          roster: [
+            ...current.roster,
+            {
+              id,
+              room: roomText,
+              name: name.trim(),
+              systemAdmin: false,
+              deputySystemAdmin: false,
+              boardOfficer: true,
+              office: false,
+            },
+          ],
+          roles: { ...current.roles, [id]: "resident" },
+        }));
+        return success;
+      },
       updateMember(memberId, edits) {
         if (!currentUser) {
           return { ok: false, reason: "先に本人を選んでください。" };
@@ -374,6 +403,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!target) return { ok: false, reason: "メンバーが見つかりません。" };
           if (target.office) {
             return { ok: false, reason: "管理会社の担当は、代理人にはできません。" };
+          }
+          if (target.boardOfficer) {
+            return { ok: false, reason: "理事会役員は、管理人ではないため代理人にはできません。" };
           }
           if (target.systemAdmin) {
             return { ok: false, reason: "システム管理者は、すでに管理者です。" };
@@ -626,6 +658,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (currentUser.office) {
           return { ok: false, reason: "管理会社の担当は、担当に入れません。" };
         }
+        if (currentUser.boardOfficer) {
+          return { ok: false, reason: "理事会役員は、管理人ではないため担当に入れません。" };
+        }
         const day = dayFrom(dateKey, shifts);
         if (day.slots.some((slot) => slot.assigneeId === currentUser.id)) {
           return { ok: false, reason: "この日は、すでに担当に入っています。" };
@@ -741,7 +776,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           if (!WORK_WEEKDAYS.includes(item.weekday)) continue;
           if (!item.memberId) continue;
           const target = memberById(item.memberId);
-          if (!target || target.office) continue;
+          if (!target || target.office || target.boardOfficer) continue;
           nextAssignments.push({
             year,
             month,
@@ -803,6 +838,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!day.slots[slotIndex]) return { ok: false, reason: "その枠はありません。" };
         if (memberId && memberById(memberId)?.office) {
           return { ok: false, reason: "管理会社の担当は、担当に入れません。" };
+        }
+        if (memberId && memberById(memberId)?.boardOfficer) {
+          return { ok: false, reason: "理事会役員は、管理人ではないため担当に入れません。" };
         }
         if (
           memberId &&

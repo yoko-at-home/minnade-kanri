@@ -315,7 +315,7 @@ export function ShiftModal({
                       }}
                     >
                       <option value="">空き枠</option>
-                      {app.members.filter((member) => !member.office).map((member) => (
+                      {app.members.filter((member) => !member.office && !member.boardOfficer).map((member) => (
                         <option key={member.id} value={member.id}>
                           {memberLabel(member)}
                         </option>

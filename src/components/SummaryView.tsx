@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { ExpenseSection } from "@/components/ExpenseSection";
 import { MonthGrid } from "@/components/MonthGrid";
 import { MonthSwitcher } from "@/components/MonthSwitcher";
 import { useApp } from "@/context/AppContext";
@@ -41,10 +40,12 @@ export function SummaryView() {
   const confirmed = findConfirmedMonth(confirmedMonths, view.year, view.month);
   // その月の立て替え承認担当者。決まっていない月は報酬0円。
   const approver = approverForMonth(monthlyApprovers, view.year, view.month);
+  // 理事会役員は管理人ではないので、労働報酬の集計には入れない。
+  const managers = members.filter((member) => !member.office && !member.boardOfficer);
   const liveSummary = summarizeMonth(
     monthDays,
     currentUser?.id ?? null,
-    members.filter((member) => !member.office),
+    managers,
     approver?.memberId ?? null,
   );
   // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
@@ -52,7 +53,7 @@ export function SummaryView() {
     summarizeMonth(
       shiftsForMonth(view.year, monthIndex),
       null,
-      members.filter((member) => !member.office),
+      managers,
     ),
   );
   const pool = welfarePool(yearSummaries, members);
@@ -71,7 +72,7 @@ export function SummaryView() {
   const canConfirm = Boolean(currentUser?.systemAdmin || currentUser?.boardOfficer);
   const canExportAll = seesEveryone || office;
   const payees = (confirmed ? membersFromConfirmed(confirmed) : members).filter(
-    (member) => !member.office,
+    (member) => !member.office && !member.boardOfficer,
   );
   const exportMembers = canExportAll
     ? payees
@@ -86,7 +87,7 @@ export function SummaryView() {
       <MonthSwitcher />
       <p className="text-base leading-relaxed text-stone-700">
         {office
-          ? "この月の報酬をCSVで保存できます。担当の変更はできません。"
+          ? "この月の給与をCSVで保存できます。担当の変更はできません。"
           : "担当1回につき6,000円です。全員同じ金額で、午後の立会いがある日は＋5,000円です。"}
       </p>
       <button
@@ -103,8 +104,8 @@ export function SummaryView() {
         }
       >
         {canExportAll
-          ? "この月の全員の報酬をCSVでダウンロード"
-          : "この月の自分の報酬をCSVでダウンロード"}
+          ? "この月の全員の給与をCSVでダウンロード"
+          : "この月の自分の給与をCSVでダウンロード"}
       </button>
       <p className="text-base leading-relaxed text-stone-700">
         {office
@@ -227,8 +228,6 @@ export function SummaryView() {
           )}
         </section>
       )}
-
-      {office ? null : <ExpenseSection />}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold text-stone-950">この月の担当</h2>
