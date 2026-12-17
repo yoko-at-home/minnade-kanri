@@ -47,7 +47,7 @@ export function MonthGrid({
           <div
             key={label}
             className={`py-1 text-center text-sm font-bold ${
-              index === 0 || index === 1 ? "text-stone-400" : "text-stone-700"
+              index === 0 || index === 1 ? "text-stone-600" : "text-stone-800"
             }`}
           >
             {label}
@@ -61,10 +61,12 @@ export function MonthGrid({
           const off = day.garbageType === "off";
           const today = day.date === todayKey;
           const garbage = off ? "お休み" : GARBAGE_META[day.garbageType].short;
-          const names = day.slots.flatMap((slot) => {
+          const assignees = day.slots.flatMap((slot) => {
             const member = members.find((item) => item.id === slot.assigneeId);
-            return member ? [member.name] : [];
+            return member ? [member] : [];
           });
+          const names = assignees.map((member) => `${member.room} ${member.name}`);
+          const seeking = !off && day.slots.some((slot) => slot.seekingReplacement);
           const mine =
             !off &&
             Boolean(
@@ -73,14 +75,18 @@ export function MonthGrid({
             );
           const vacancy = !off && day.slots.some((slot) => !slot.assigneeId);
           const fullyOpen = vacancy && names.length === 0;
+          // 担当がいるのに枠が残っている日（2枠目が空きなど）。
+          const partlyOpen = vacancy && names.length > 0;
           const pink = !summary && fullyOpen;
           const yellow = summary && mine;
           const muted = summary && fullyOpen;
           const label = `${date.getMonth() + 1}月${date.getDate()}日 ${garbage}${
             names.length > 0 ? ` ${names.join("、")}` : ""
           }${mine ? " あなたの担当" : ""}${
-            muted || (!summary && vacancy) ? " 空き枠" : ""
-          }${day.afternoonAttendance ? " 午後の立会いあり" : ""}`;
+            fullyOpen ? " 空き枠" : partlyOpen ? " 空きあり" : ""
+          }${seeking ? " 交代募集" : ""}${
+            day.afternoonAttendance ? " 午後の立会いあり" : ""
+          }`;
           const className = `flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 ${
             off
               ? "bg-stone-100 text-stone-400"
@@ -110,14 +116,24 @@ export function MonthGrid({
                   />
                 )}
               </span>
-              {names.map((name) => (
+              {assignees.map((member) => (
                 <span
-                  key={name}
-                  className="max-w-full truncate text-xs leading-tight font-bold"
+                  key={member.id}
+                  className="max-w-full text-center text-sm leading-tight font-bold break-words"
                 >
-                  {name}
+                  {member.room} {member.name}
                 </span>
               ))}
+              {partlyOpen ? (
+                <span className="rounded-full bg-[#f8d5e2] px-1.5 py-0.5 text-[11px] leading-tight font-bold text-[#7a3d55]">
+                  空きあり
+                </span>
+              ) : null}
+              {seeking ? (
+                <span className="rounded-full bg-orange-600 px-1.5 py-0.5 text-[11px] leading-tight font-bold text-white">
+                  交代募集
+                </span>
+              ) : null}
               {day.afternoonAttendance ? (
                 <span className="text-[11px] leading-tight font-bold text-[#4a6890]">立会い</span>
               ) : null}
@@ -163,6 +179,18 @@ export function MonthGrid({
             {item.label}
           </li>
         ))}
+        <li className="flex items-center gap-1.5 text-base text-stone-800">
+          <span className="rounded-full bg-[#f8d5e2] px-1.5 py-0.5 text-[11px] leading-tight font-bold text-[#7a3d55]">
+            空きあり
+          </span>
+          もう1枠空いている日
+        </li>
+        <li className="flex items-center gap-1.5 text-base text-stone-800">
+          <span className="rounded-full bg-orange-600 px-1.5 py-0.5 text-[11px] leading-tight font-bold text-white">
+            交代募集
+          </span>
+          交代を募集している日
+        </li>
       </ul>
     </section>
   );

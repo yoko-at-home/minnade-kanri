@@ -1,4 +1,4 @@
-import { daysInMonth, garbageTypeOf, parseDateKey, toDateKey } from "@/lib/schedule";
+import { daysInMonth, garbageTypeOf, toDateKey } from "@/lib/schedule";
 import type { ShiftRecord, WeekdayAssignment } from "@/lib/types";
 
 /** 曜日担当の曜日。2=火曜、3=水曜、4=木曜、5=金曜、6=土曜。 */
@@ -103,24 +103,4 @@ export function applyWeekdayAssignments(
     };
   }
   return next;
-}
-
-/** 前の月の曜日担当を、そのまま翌月の担当として使うための写し。 */
-export function copyAssignmentsToMonth(
-  assignments: readonly WeekdayAssignment[],
-  fromYear: number,
-  fromMonth: number,
-  toYear: number,
-  toMonth: number,
-): WeekdayAssignment[] {
-  return assignmentsForMonth(assignments, fromYear, fromMonth).map((item) => ({
-    year: toYear,
-    month: toMonth,
-    weekday: item.weekday,
-    memberId: item.memberId,
-  }));
-}
-
-export function weekdayOfDateKey(dateKey: string): number {
-  return parseDateKey(dateKey).getDay();
 }

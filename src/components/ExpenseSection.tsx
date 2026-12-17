@@ -19,6 +19,7 @@ export function ExpenseSection() {
     submitExpense,
     approveExpense,
     settleExpense,
+    isMonthConfirmed,
   } = useApp();
   const [date, setDate] = useState(todayKey);
   const [item, setItem] = useState("");
@@ -39,8 +40,12 @@ export function ExpenseSection() {
     .filter((expense) => expense.status !== "settled")
     .reduce((sum, expense) => sum + expense.amount, 0);
 
+  const viewMonthConfirmed = isMonthConfirmed(view.year, view.month);
+
   function canApprove(expense: Expense): boolean {
     if (!currentUser) return false;
+    // 確定した月の申請は、あとから承認できない。
+    if (isMonthConfirmed(expense.year, expense.month)) return false;
     // 承認は、申請者以外の管理人だけができる（理事会役員と管理会社はできない）。
     if (currentUser.office || currentUser.boardOfficer) return false;
     if (expense.submittedBy === currentUser.id) return false;
@@ -101,6 +106,12 @@ export function ExpenseSection() {
         承認は、申請者以外の管理人がします。自分の申請は承認できません。
       </p>
 
+      {viewMonthConfirmed ? (
+        <p className="rounded-2xl bg-[#f6e3a1] px-4 py-3 text-base leading-relaxed font-bold text-[#6a5214]">
+          この月はすでに確定しています。立て替えの申請と承認はできません。
+        </p>
+      ) : null}
+      {viewMonthConfirmed ? null : (
       <form className="flex flex-col gap-3" onSubmit={submit}>
         <label className="text-base font-bold text-stone-900" htmlFor="expense-date">
           立て替えた日
@@ -177,6 +188,15 @@ export function ExpenseSection() {
           </p>
         ) : null}
       </form>
+      )}
+      {viewMonthConfirmed && message ? (
+        <p
+          className={`text-base font-bold ${message.ok ? "text-[#2a5646]" : "text-red-800"}`}
+          role={message.ok ? "status" : "alert"}
+        >
+          {message.text}
+        </p>
+      ) : null}
 
       <h3 className="text-lg font-bold text-stone-950">今月の申請</h3>
       {monthExpenses.length === 0 ? (

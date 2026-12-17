@@ -16,6 +16,7 @@ import {
   LOCAL_STORAGE_BUDGET,
   normalizeExpenses,
   normalizeMonthlyApprovals,
+  reimbursementTotals,
   type Expense,
   type MonthlyApproval,
 } from "@/lib/expenses";
@@ -41,14 +42,19 @@ import {
 } from "@/lib/schedule";
 import { seedShifts } from "@/lib/seed";
 import {
+  freshClock,
   getClientSnapshot,
   getClockSnapshot,
+  getSaveErrorSnapshot,
   getServerClock,
+  getServerSaveError,
   getServerSnapshot,
   isServerClock,
   isServerSnapshot,
+  setSaveError,
   subscribe,
   subscribeClock,
+  subscribeSaveError,
   updateStore,
 } from "@/lib/store";
 import type {
@@ -62,7 +68,6 @@ import type {
 } from "@/lib/types";
 import {
   applyWeekdayAssignments,
-  copyAssignmentsToMonth,
   WORK_WEEKDAYS,
   type WorkWeekday,
 } from "@/lib/weekdayAssignments";
@@ -82,6 +87,8 @@ type HandoverNote = {
 
 type AppContextValue = {
   ready: boolean;
+  /** この端末への保存に失敗したときの理由。成功したら null に戻る。 */
+  saveError: string | null;
   currentUser: Member | null;
   members: Member[];
   setMemberRole: (memberId: string, role: Role) => ActionResult;
@@ -138,7 +145,6 @@ type AppContextValue = {
     month: number,
     assignments: { weekday: WorkWeekday; memberId: string | null }[],
   ) => ActionResult;
-  copyWeekdayAssignments: (year: number, month: number) => ActionResult;
   assign: (
     dateKey: string,
     slotIndex: number,
@@ -210,9 +216,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [clock.month, clock.year],
   );
 
+  const saveError = useSyncExternalStore(
+    subscribeSaveError,
+    getSaveErrorSnapshot,
+    getServerSaveError,
+  );
+
   useEffect(() => {
     if (!ready) return;
-    localShiftStore.save(stored);
+    const saved = localShiftStore.save(stored);
+    setSaveError(
+      saved
+        ? null
+        : "この端末に保存できませんでした。保存できる容量を超えている可能性があります。いまの変更は、画面を閉じると消えます。領収書の写真が多いときは、管理会社へ相談してください。",
+    );
   }, [ready, stored]);
 
   const replaceShift = useCallback(
@@ -277,6 +294,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     return {
       ready,
+      saveError,
       currentUser,
       members,
       weekdayAssignments,
@@ -287,7 +305,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       approveWorkdays(year, month) {
         const allowed = canApproveMonth();
         if (allowed) return allowed;
-        if (!monthHasEnded(year, month, clock.year, clock.month)) {
+        const now = freshClock();
+        if (!monthHasEnded(year, month, now.year, now.month)) {
           return { ok: false, reason: "この月が終わってから承認できます。" };
         }
         if (findConfirmedMonth(confirmedMonths, year, month)) {
@@ -300,7 +319,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...current,
           workdayApprovals: [
             ...normalizeMonthlyApprovals(current.workdayApprovals),
-            { year, month, approvedBy: currentUser?.id ?? "", approvedOn: clock.dateKey },
+            { year, month, approvedBy: currentUser?.id ?? "", approvedOn: now.dateKey },
           ],
         }));
         return success;
@@ -329,16 +348,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
         const approvableIds = new Set(approvable.map((item) => item.id));
+        const approvedOn = freshClock().dateKey;
         updateStore((current) => ({
           ...current,
           expenses: normalizeExpenses(current.expenses).map((item) =>
             approvableIds.has(item.id)
-              ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn: clock.dateKey }
+              ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn }
               : item,
           ),
           expenseApprovals: [
             ...normalizeMonthlyApprovals(current.expenseApprovals),
-            { year, month, approvedBy: currentUser?.id ?? "", approvedOn: clock.dateKey },
+            { year, month, approvedBy: currentUser?.id ?? "", approvedOn },
           ],
         }));
         return success;
@@ -363,11 +383,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!currentUser?.systemAdmin) {
           return { ok: false, reason: "稼働日を確定できるのはシステム管理者です。" };
         }
-        if (!monthHasEnded(year, month, clock.year, clock.month)) {
+        const now = freshClock();
+        if (!monthHasEnded(year, month, now.year, now.month)) {
           return { ok: false, reason: "この月が終わってから確定できます。" };
         }
         if (findConfirmedMonth(confirmedMonths, year, month)) {
           return { ok: false, reason: "この月の報酬は、すでに確定しています。" };
+        }
+        // 承認が先、確定が後。承認前に確定すると承認報酬（3,000円）が付けられなくなる。
+        if (!approvalForMonth(normalizeMonthlyApprovals(workdayApprovals), year, month)) {
+          return {
+            ok: false,
+            reason:
+              "まだ稼働日の承認が済んでいません。理事会役員（またはシステム管理者）が承認してから確定してください。",
+          };
         }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
         // 確定した時点の承認報酬を、確定の記録に残す（稼働日の承認ボタンを押した人に1件3,000円。経費の承認に報酬はない）。
@@ -379,10 +408,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const snapshot = buildConfirmedMonth(
           year,
           month,
-          clock.dateKey,
+          now.dateKey,
           days,
           members.filter((member) => !member.office && !member.boardOfficer),
           approverRewards,
+          // 確定した時点の立替経費を記録に残す。給与CSVはここから出す。
+          reimbursementTotals(normalizeExpenses(expenses), year, month),
         );
         updateStore((current) => ({
           ...current,
@@ -455,10 +486,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!currentUser) {
           return { ok: false, reason: "先に本人を選んでください。" };
         }
-        if (!memberById(memberId)) {
+        const target = memberById(memberId);
+        if (!target) {
           return { ok: false, reason: "メンバーが見つかりません。" };
         }
-        const reason = profileError(edits, roster, memberId);
+        // 理事会役員は部屋「理事会」を3人で使うので、役員同士の重複はよい。
+        // ただし管理人（役員以外）と同じ部屋番号にしたときだけ重複エラーにする。
+        if (
+          target.boardOfficer &&
+          roster.some(
+            (entry) =>
+              entry.id !== memberId &&
+              !entry.boardOfficer &&
+              entry.room === edits.room.trim(),
+          )
+        ) {
+          return { ok: false, reason: "その部屋はすでに登録されています。" };
+        }
+        const reason = profileError(edits, roster, memberId, target.boardOfficer);
         if (reason) return { ok: false, reason };
         updateStore((current) => ({
           ...current,
@@ -519,23 +564,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!input.receipt.startsWith("data:image/")) {
           return { ok: false, reason: "領収書の写真を付けてください。" };
         }
-        // 試作版の容量チェック：保存できる大きさを超えそうなら、申請を受け付けない。
-        const storedSize = JSON.stringify({
-          roster,
-          roles,
-          shifts,
-          weekdayAssignments,
-          confirmedMonths,
-          expenses,
-        }).length;
-        if (storedSize + input.receipt.length > LOCAL_STORAGE_BUDGET) {
+        const date = new Date(`${input.date}T00:00:00`);
+        // 確定した月の立て替えは、あとから申請できない（確定の記録とずれるため）。
+        if (findConfirmedMonth(confirmedMonths, date.getFullYear(), date.getMonth())) {
           return {
             ok: false,
-            reason:
-              "保存できる容量を超えそうです。写真を小さくして、もう一度試してください。古い領収書の写真は、管理会社へ相談してください。",
+            reason: "この月はすでに確定しています。立て替えは申請できません。",
           };
         }
-        const date = new Date(`${input.date}T00:00:00`);
         const expense: Expense = {
           id: `expense-${crypto.randomUUID()}`,
           date: input.date,
@@ -545,13 +581,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           amount: input.amount,
           receipt: input.receipt,
           submittedBy: currentUser.id,
-          submittedOn: clock.dateKey,
+          submittedOn: freshClock().dateKey,
           status: "submitted",
           approvedBy: null,
           approvedOn: null,
           settledBy: null,
           settledOn: null,
         };
+        // 試作版の容量チェック：申請を足した保存データ全体の大きさで判定し、
+        // 保存できる大きさを超える申請は受け付けない。
+        const candidateSize = JSON.stringify({
+          version: 1,
+          currentUserId,
+          roster,
+          roles,
+          weekdayAssignments,
+          confirmedMonths,
+          shifts,
+          expenses: [...normalizeExpenses(expenses), expense],
+          workdayApprovals,
+          expenseApprovals,
+        }).length;
+        if (candidateSize > LOCAL_STORAGE_BUDGET) {
+          return {
+            ok: false,
+            reason:
+              "保存できる容量を超えそうです。写真を小さくして、もう一度試してください。古い領収書の写真は、管理会社へ相談してください。",
+          };
+        }
         updateStore((current) => ({
           ...current,
           expenses: [...normalizeExpenses(current.expenses), expense],
@@ -566,14 +623,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         const allowed = canApproveExpense();
         if (allowed) return allowed;
+        if (findConfirmedMonth(confirmedMonths, expense.year, expense.month)) {
+          return { ok: false, reason: "この月はすでに確定しています。承認はできません。" };
+        }
         if (expense.submittedBy === currentUser?.id) {
           return { ok: false, reason: "自分の申請は承認できません。ほかの管理人に承認してもらってください。" };
         }
+        const approvedOn = freshClock().dateKey;
         updateStore((current) => ({
           ...current,
           expenses: normalizeExpenses(current.expenses).map((item) =>
             item.id === expenseId
-              ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn: clock.dateKey }
+              ? { ...item, status: "approved", approvedBy: currentUser?.id ?? null, approvedOn }
               : item,
           ),
         }));
@@ -592,7 +653,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...current,
           expenses: normalizeExpenses(current.expenses).map((item) =>
             item.id === expenseId
-              ? { ...item, status: "settled", settledBy: currentUser?.id ?? null, settledOn: clock.dateKey }
+              ? { ...item, status: "settled", settledBy: currentUser?.id ?? null, settledOn: freshClock().dateKey }
               : item,
           ),
         }));
@@ -609,6 +670,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, reason: "システム管理代理人は、システム管理者だけが削除できます。" };
         }
         if (member.office) return { ok: false, reason: "管理会社の担当は削除できません。" };
+        if (member.boardOfficer) {
+          return { ok: false, reason: "理事会役員は削除できません。名前と部屋は「編集」で直してください。" };
+        }
         updateStore((current) => {
           const roles = { ...current.roles };
           delete roles[memberId];
@@ -662,7 +726,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               seeded[dateKey] = record;
             }
           }
-          return { ...current, shifts: seeded };
+          // 曜日担当の記録も空に戻す（確定済みの月の担当は上のとおり残る）。
+          return { ...current, shifts: seeded, weekdayAssignments: [] };
         });
       },
       shiftsForMonth(year, month) {
@@ -830,37 +895,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         return success;
       },
-      copyWeekdayAssignments(year, month) {
-        if (!currentUser) {
-          return { ok: false, reason: "先に本人を選んでください。" };
-        }
-        if (findConfirmedMonth(confirmedMonths, year, month)) {
-          return { ok: false, reason: "この月の報酬は確定済みです。曜日担当は変更できません。" };
-        }
-        const previous = addMonths(year, month, -1);
-        const copied = copyAssignmentsToMonth(
-          weekdayAssignments,
-          previous.year,
-          previous.month,
-          year,
-          month,
-        );
-        if (copied.length === 0) {
-          return { ok: false, reason: "前の月の曜日担当がありません。" };
-        }
-        updateStore((current) => {
-          const kept = current.weekdayAssignments.filter(
-            (item) => item.year !== year || item.month !== month,
-          );
-          const merged = [...kept, ...copied];
-          return {
-            ...current,
-            weekdayAssignments: merged,
-            shifts: applyWeekdayAssignments(current.shifts, merged, year, month),
-          };
-        });
-        return success;
-      },
       assign(dateKey, slotIndex, memberId) {
         const blocked = requireWorkDay(dateKey) ?? requireOpenMonth(dateKey);
         if (blocked) return blocked;
@@ -897,12 +931,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     workdayApprovals,
     expenseApprovals,
     clock.dateKey,
-    clock.month,
-    clock.year,
     currentUserId,
     getShift,
     ready,
     replaceShift,
+    saveError,
     roles,
     roster,
     shifts,

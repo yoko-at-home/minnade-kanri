@@ -52,7 +52,7 @@ export function Header() {
           className="mt-2 text-base font-bold text-[#4a6890] underline decoration-2 underline-offset-4"
           onClick={() => {
             const agreed = window.confirm(
-              "サンプルのシフトに戻します。担当やメモの変更は消えます。",
+              "サンプルのシフトに戻します。担当やメモ、曜日担当の変更は消えます。確定済みの月はそのままです。",
             );
             if (agreed) resetDemo();
           }}
