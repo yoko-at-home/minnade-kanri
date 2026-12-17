@@ -25,6 +25,8 @@ export function ShiftModal({
   const handover = app.previousHandover(dateKey);
   const isManager = Boolean(app.currentUser && !app.currentUser.boardOfficer && !app.currentUser.office);
   const officerOnly = Boolean(app.currentUser?.boardOfficer && !app.currentUser?.systemAdmin);
+  // 管理会社は見るだけ。「この日を担当する」は出さない。
+  const officeOnly = Boolean(app.currentUser?.office && !app.currentUser?.systemAdmin);
   const mine = day.slots.some((slot) => slot.assigneeId === app.currentUser?.id);
   const locked = app.isMonthConfirmed(date.getFullYear(), date.getMonth());
   const canSetCapacity = Boolean(
@@ -174,7 +176,7 @@ export function ShiftModal({
                         交代してください🙏
                       </p>
                     ) : null}
-                    {canClaim && !locked && !officerOnly ? (
+                    {canClaim && !locked && !officerOnly && !officeOnly ? (
                       <button
                         type="button"
                         className="mt-3 h-14 w-full rounded-2xl bg-[#d7efe4] text-lg font-bold text-[#2a5646]"

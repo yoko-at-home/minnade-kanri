@@ -53,10 +53,11 @@ export function SummaryView() {
     managers,
     liveApproverRewards,
   );
-  // 福利厚生プール：見ている年の1月〜12月の担当回数を数える（表示のみ）。
+  // 福利厚生プール：見ている年の担当回数を数える（表示のみ）。
+  // 未来の担当は数えず、今日より前の終わった稼働日だけを数える。
   const yearSummaries = Array.from({ length: 12 }, (_, monthIndex) =>
     summarizeMonth(
-      shiftsForMonth(view.year, monthIndex),
+      shiftsForMonth(view.year, monthIndex).filter((day) => day.date < todayKey),
       null,
       managers,
     ),
@@ -78,7 +79,10 @@ export function SummaryView() {
   const exportMembers = canExportAll
     ? payees
     : payees.filter((member) => member.id === currentUser?.id);
-  const monthReimbursements = reimbursementTotals(expenses, view.year, view.month);
+  // 確定した月の立替経費は、確定の記録に残した値を使う。
+  // 記録が無い旧データの確定月だけ、現在の一覧から出す。
+  const monthReimbursements =
+    confirmed?.reimbursements ?? reimbursementTotals(expenses, view.year, view.month);
   const exportReimbursements = canExportAll
     ? monthReimbursements
     : monthReimbursements.filter((item) => item.memberId === currentUser?.id);
@@ -101,7 +105,7 @@ export function SummaryView() {
           todayKey={todayKey}
           members={members}
           highlightUserId={undefined}
-          description="名前は、その日の担当です。空き枠はグレーです。"
+          description="名前は、部屋番号とその日の担当です。担当が決まっていない日はグレーです。「空きあり」はもう1枠空いている日、「交代募集」は交代を募集している日です。"
         />
         <WorkdayApprovalSection monthEnded={monthEnded} confirmed={Boolean(confirmed)} />
         <WelfarePoolSection pool={pool} payees={payees} year={view.year} />
@@ -148,6 +152,7 @@ export function SummaryView() {
         <ConfirmReward
           key={`${view.year}-${view.month}`}
           ended={monthEnded}
+          approved={Boolean(approvalForMonth(workdayApprovals, view.year, view.month))}
           confirmedOn={confirmed?.confirmedOn}
           title={monthTitle(view.year, view.month)}
           onConfirm={() => confirmMonth(view.year, view.month)}
@@ -248,8 +253,8 @@ export function SummaryView() {
         highlightUserId={office ? undefined : currentUser?.id}
         description={
           office
-            ? "名前は、その日の担当です。空き枠はグレーです。"
-            : "黄色は、あなたの担当です。ほかの担当日は名前だけです。空き枠はグレーです。"
+            ? "名前は、部屋番号とその日の担当です。担当が決まっていない日はグレーです。「空きあり」はもう1枠空いている日、「交代募集」は交代を募集している日です。"
+            : "黄色は、あなたの担当です。名前は部屋番号と担当者です。担当が決まっていない日はグレーです。「空きあり」はもう1枠空いている日、「交代募集」は交代を募集している日です。"
         }
       />
     </div>
@@ -299,8 +304,8 @@ function WelfarePoolSection({
     <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
       <h2 className="text-xl font-bold text-stone-950">福利厚生プール（{year}年）</h2>
       <p className="text-base leading-relaxed text-stone-700">
-        年に{WELFARE_POOL_MIN_COUNT}回以上担当した人に、1人あたり
-        {formatYen(WELFARE_POOL_PER_PERSON)}を計上します。使い道は、その時のメンバーで自由に決めます。
+        終わった稼働日（今日より前）で年に{WELFARE_POOL_MIN_COUNT}回以上担当した人に、1人あたり
+        {formatYen(WELFARE_POOL_PER_PERSON)}を計上します。これから先の担当は数えません。使い道は、その時のメンバーで自由に決めます。
       </p>
       {pool.eligible.length === 0 ? (
         <p className="text-base leading-relaxed text-stone-700">
@@ -418,11 +423,14 @@ function WorkdayApprovalSection({
 
 function ConfirmReward({
   ended,
+  approved,
   confirmedOn,
   title,
   onConfirm,
 }: {
   ended: boolean;
+  /** 稼働日の承認が済んでいるか。承認が先、確定が後。 */
+  approved: boolean;
   confirmedOn?: string;
   title: string;
   onConfirm: () => { ok: true } | { ok: false; reason: string };
@@ -438,7 +446,7 @@ function ConfirmReward({
     );
   }
 
-  if (!ended) {
+  if (!ended || !approved) {
     return (
       <div className="flex flex-col gap-2">
         <button
@@ -448,9 +456,16 @@ function ConfirmReward({
         >
           この月の稼働日と報酬を確定する
         </button>
-        <p className="text-base leading-relaxed text-stone-700">
-          この月が終わってから確定できます。確定した月の担当と報酬は、あとから変えられません。
-        </p>
+        {!ended ? (
+          <p className="text-base leading-relaxed text-stone-700">
+            この月が終わってから確定できます。確定した月の担当と報酬は、あとから変えられません。
+          </p>
+        ) : null}
+        {!approved ? (
+          <p className="text-base leading-relaxed font-bold text-stone-800">
+            まだ稼働日の承認が済んでいません。理事会役員（またはシステム管理者）が承認してから確定できます。
+          </p>
+        ) : null}
       </div>
     );
   }
