@@ -398,6 +398,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               "まだ稼働日の承認が済んでいません。理事会役員（またはシステム管理者）が承認してから確定してください。",
           };
         }
+        // 確定後は立て替えを承認できない。未承認が残ったまま確定すると、給与にも入らない。
+        const pendingExpenses = normalizeExpenses(expenses).filter(
+          (item) => item.year === year && item.month === month && item.status === "submitted",
+        );
+        if (pendingExpenses.length > 0) {
+          return {
+            ok: false,
+            reason: `未承認の立て替えが${pendingExpenses.length}件あります。承認してから確定してください。`,
+          };
+        }
         const days = daysInMonth(year, month).map((date) => dayFrom(toDateKey(date), shifts));
         // 確定した時点の承認報酬を、確定の記録に残す（稼働日の承認ボタンを押した人に1件3,000円。経費の承認に報酬はない）。
         const approverRewards = approvalRewardsForMonth(

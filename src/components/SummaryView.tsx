@@ -90,6 +90,10 @@ export function SummaryView() {
     ? payees
     : payees.filter((member) => member.id === currentUser?.id);
   const monthEnded = monthHasEnded(view.year, view.month, today.year, today.month);
+  const pendingExpenseCount = expenses.filter(
+    (expense) =>
+      expense.year === view.year && expense.month === view.month && expense.status === "submitted",
+  ).length;
   // 理事会役員は、報酬集計タブでは月カレンダーと承認ボタンと福利厚生プールだけを見る。
   const isOfficer = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
   if (isOfficer) {
@@ -153,6 +157,7 @@ export function SummaryView() {
           key={`${view.year}-${view.month}`}
           ended={monthEnded}
           approved={Boolean(approvalForMonth(workdayApprovals, view.year, view.month))}
+          pendingExpenseCount={pendingExpenseCount}
           confirmedOn={confirmed?.confirmedOn}
           title={monthTitle(view.year, view.month)}
           onConfirm={() => confirmMonth(view.year, view.month)}
@@ -424,6 +429,7 @@ function WorkdayApprovalSection({
 function ConfirmReward({
   ended,
   approved,
+  pendingExpenseCount,
   confirmedOn,
   title,
   onConfirm,
@@ -431,6 +437,8 @@ function ConfirmReward({
   ended: boolean;
   /** 稼働日の承認が済んでいるか。承認が先、確定が後。 */
   approved: boolean;
+  /** その月の未承認の立て替え。残っていると確定後に承認できなくなる。 */
+  pendingExpenseCount: number;
   confirmedOn?: string;
   title: string;
   onConfirm: () => { ok: true } | { ok: false; reason: string };
@@ -446,7 +454,7 @@ function ConfirmReward({
     );
   }
 
-  if (!ended || !approved) {
+  if (!ended || !approved || pendingExpenseCount > 0) {
     return (
       <div className="flex flex-col gap-2">
         <button
@@ -464,6 +472,11 @@ function ConfirmReward({
         {!approved ? (
           <p className="text-base leading-relaxed font-bold text-stone-800">
             まだ稼働日の承認が済んでいません。理事会役員（またはシステム管理者）が承認してから確定できます。
+          </p>
+        ) : null}
+        {pendingExpenseCount > 0 ? (
+          <p className="text-base leading-relaxed font-bold text-stone-800">
+            未承認の立て替えが{pendingExpenseCount}件あります。承認してから確定してください。確定すると、未承認の立て替えは承認できなくなります。
           </p>
         ) : null}
       </div>
