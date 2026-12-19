@@ -23,20 +23,58 @@ export type Clock = {
 
 const SERVER_CLOCK: Clock = { year: 0, month: -1, dateKey: "" };
 let clock: Clock | null = null;
+const clockListeners = new Set<() => void>();
+let clockTimer: ReturnType<typeof setInterval> | null = null;
 
-export function subscribeClock(): () => void {
-  return () => {};
+function readClock(): Clock {
+  const today = new Date();
+  return {
+    year: today.getFullYear(),
+    month: today.getMonth(),
+    dateKey: toDateKey(today),
+  };
+}
+
+/** 日付が変わっていたら時計を取り直して、画面に知らせる。 */
+function refreshClock(): Clock {
+  const now = readClock();
+  if (!clock || clock.dateKey !== now.dateKey) {
+    clock = now;
+    for (const listener of clockListeners) listener();
+  }
+  return clock;
+}
+
+/**
+ * いまの日付。承認日・確定日のように「押した日」を残す操作では、
+ * 画面を開いたときの日付ではなく、押した時点の日付を使う。
+ */
+export function freshClock(): Clock {
+  return refreshClock();
+}
+
+export function subscribeClock(listener: () => void): () => void {
+  clockListeners.add(listener);
+  if (clockTimer === null && typeof window !== "undefined") {
+    // 開きっぱなしでも日付が変わったら「今日」と「月が終わったか」を取り直す。
+    clockTimer = setInterval(refreshClock, 30_000);
+    window.addEventListener("focus", refreshClock);
+    document.addEventListener("visibilitychange", refreshClock);
+  }
+  refreshClock();
+  return () => {
+    clockListeners.delete(listener);
+    if (clockListeners.size === 0 && clockTimer !== null) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+      window.removeEventListener("focus", refreshClock);
+      document.removeEventListener("visibilitychange", refreshClock);
+    }
+  };
 }
 
 export function getClockSnapshot(): Clock {
-  if (!clock) {
-    const today = new Date();
-    clock = {
-      year: today.getFullYear(),
-      month: today.getMonth(),
-      dateKey: toDateKey(today),
-    };
-  }
+  if (!clock) clock = readClock();
   return clock;
 }
 
@@ -174,4 +212,27 @@ export function isServerSnapshot(state: StoredState): boolean {
 export function updateStore(recipe: (current: StoredState) => StoredState) {
   memory = recipe(ensure());
   for (const listener of listeners) listener();
+}
+
+/** この端末への保存に失敗したときの理由。成功したら null に戻る。 */
+let saveError: string | null = null;
+const saveErrorListeners = new Set<() => void>();
+
+export function subscribeSaveError(listener: () => void): () => void {
+  saveErrorListeners.add(listener);
+  return () => saveErrorListeners.delete(listener);
+}
+
+export function getSaveErrorSnapshot(): string | null {
+  return saveError;
+}
+
+export function getServerSaveError(): string | null {
+  return null;
+}
+
+export function setSaveError(next: string | null) {
+  if (saveError === next) return;
+  saveError = next;
+  for (const listener of saveErrorListeners) listener();
 }

@@ -111,6 +111,8 @@ export function CalendarView() {
   }, [monthView, weekIds, weekNavHeight]);
 
   const officerOnly = Boolean(currentUser?.boardOfficer && !currentUser?.systemAdmin);
+  // 管理会社は見るだけ。担当に入る操作は出さない。
+  const officeOnly = Boolean(currentUser?.office && !currentUser?.systemAdmin);
   if (officerOnly) {
     return (
       <p className="text-base leading-relaxed text-stone-700">
@@ -123,9 +125,11 @@ export function CalendarView() {
     <div className="flex flex-col gap-4">
       <MonthSwitcher />
       <p className="text-base leading-relaxed text-stone-700">
-        {monthView
-          ? "ピンクの日は空き枠です。名前は、担当が決まっている人です。1日1人の担当です。"
-          : "日付を押すと担当や報酬を確認できます。申し送りがある日は、その文が下に出ます。長い文は…を押すと全文が出ます。下へスクロールすると月末まで見られ、週を押すとその位置まで移動します。"}
+        {officeOnly
+          ? "管理会社は見るだけです。担当の変更はできません。名前は、部屋番号と担当が決まっている人です。"
+          : monthView
+            ? "ピンクの日は、担当が決まっていない日です。名前は、部屋番号と担当が決まっている人です。「空きあり」はもう1枠空いている日、「交代募集」は交代を募集している日です。基本は1日1人の担当で、必要な日は2人になります。"
+            : "日付を押すと担当や報酬を確認できます。申し送りがある日は、その文が下に出ます。長い文は…を押すと全文が出ます。下へスクロールすると月末まで見られ、週を押すとその位置まで移動します。"}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <FilterButton pressed={monthView} onClick={() => setMonthView(true)}>

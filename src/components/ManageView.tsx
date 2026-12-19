@@ -208,7 +208,7 @@ export function ManageView() {
                 >
                   編集
                 </button>
-                {member.systemAdmin || !canManageSystem || (member.deputySystemAdmin && !isSystemAdmin) ? null : (
+                {member.systemAdmin || member.boardOfficer || !canManageSystem || (member.deputySystemAdmin && !isSystemAdmin) ? null : (
                   <button
                     type="button"
                     className="text-base font-bold text-red-800 underline"
@@ -318,7 +318,6 @@ function WeekdayAssignmentSection() {
     today,
     weekdayAssignments,
     setWeekdayAssignments,
-    copyWeekdayAssignments,
   } = useApp();
   const target = addMonths(today.year, today.month, 1);
   const saved = assignmentsForMonth(weekdayAssignments, target.year, target.month);
@@ -356,19 +355,23 @@ function WeekdayAssignmentSection() {
   }
 
   function copyPrevious() {
-    const result = copyWeekdayAssignments(target.year, target.month);
-    setMessage(
-      result.ok
-        ? { text: "前の月の曜日担当を写しました。内容を確認して保存してください。", ok: false }
-        : { text: result.reason, ok: false },
-    );
-    if (result.ok) {
-      const previous = addMonths(target.year, target.month, -1);
-      const copied = assignmentsForMonth(weekdayAssignments, previous.year, previous.month);
-      const next: Record<number, string> = {};
-      for (const item of copied) next[item.weekday] = item.memberId;
-      setDraft(next);
+    // 写すだけではカレンダーに入れない。ドロップダウンに写して、
+    // 「曜日担当を保存する」を押したときに反映する。
+    const previous = addMonths(target.year, target.month, -1);
+    const copied = assignmentsForMonth(weekdayAssignments, previous.year, previous.month);
+    if (copied.length === 0) {
+      setMessage({ text: "前の月の曜日担当がありません。", ok: false });
+      return;
     }
+    const next: Record<number, string> = {};
+    for (const weekday of WORK_WEEKDAYS) next[weekday] = "";
+    for (const item of copied) next[item.weekday] = item.memberId;
+    setDraft(next);
+    setSavedOnce(false);
+    setMessage({
+      text: "前の月の曜日担当を写しました。内容を確認して、「曜日担当を保存する」を押してください。まだカレンダーには入っていません。",
+      ok: true,
+    });
   }
 
   return (

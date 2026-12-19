@@ -144,6 +144,7 @@ function ExpenseApprovalSection() {
     expenses,
     expenseApprovals,
     approveExpensesMonth,
+    isMonthConfirmed,
   } = useApp();
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
   const approval = approvalForMonth(expenseApprovals, view.year, view.month);
@@ -160,8 +161,11 @@ function ExpenseApprovalSection() {
   ).length;
   const ownPendingCount = pending.length - approvableCount;
   const recipients = approvalRecipients(members);
+  const confirmed = isMonthConfirmed(view.year, view.month);
   const canApprove =
-    Boolean(currentUser && !currentUser.office && !currentUser.boardOfficer) && !approval;
+    Boolean(currentUser && !currentUser.office && !currentUser.boardOfficer) &&
+    !approval &&
+    !confirmed;
 
   return (
     <section className="flex flex-col gap-2 rounded-2xl border border-[#efe3d4] bg-white p-4">
@@ -186,6 +190,10 @@ function ExpenseApprovalSection() {
             ? formatLongDate(parseDateKey(approval.approvedOn))
             : ""}
           にまとめて承認しました。
+        </p>
+      ) : confirmed ? (
+        <p className="text-base leading-relaxed text-stone-700">
+          この月はすでに確定しています。経費の承認はできません。
         </p>
       ) : canApprove ? (
         <>

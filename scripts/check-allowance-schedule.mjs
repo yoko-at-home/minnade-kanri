@@ -117,7 +117,7 @@ assert.equal(withReward.confirmedPay, 6000);
 assert.equal(withReward.approverPay, 3000);
 assert.equal(withReward.members.find((row) => row.memberId === "b").pay, 6000);
 
-const worker = { id: "b", room: "309", name: "船本" };
+const worker = { id: "b", room: "309", name: "舩本" };
 const officer = { id: "a", room: "理事会", name: "理事長" };
 const personalCsv = summaryCsv(2026, 10, withReward, [worker]);
 assert.equal(personalCsv.includes("承認報酬"), false);
@@ -150,14 +150,14 @@ const withExpenses = summaryCsv(2026, 10, withReward, [worker], [worker, officer
   { memberId: "b", amount: 900 },
   { memberId: "a", amount: 200 },
 ]);
-assert.match(withExpenses, /309,船本,1,0,0,6000,900,6900/);
+assert.match(withExpenses, /309,舩本,1,0,0,6000,900,6900/);
 assert.match(withExpenses, /承認報酬（稼働日）,理事会 理事長,,,,3000,,3000/);
 assert.match(withExpenses, /月の合計,,,,,9000,1100,10100/);
 const personalWithExpense = summaryCsv(2026, 10, withReward, [worker], undefined, [
   { memberId: "b", amount: 900 },
 ]);
 assert.equal(personalWithExpense.includes("承認報酬"), false);
-assert.match(personalWithExpense, /309,船本,1,0,0,6000,900,6900/);
+assert.match(personalWithExpense, /309,舩本,1,0,0,6000,900,6900/);
 assert.match(personalWithExpense, /月の合計,,,,,6000,900,6900/);
 
 console.log(`pay rules: ${patterns.length} shift patterns passed`);

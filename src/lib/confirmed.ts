@@ -1,6 +1,6 @@
 import { normalizeApprovalRewards } from "@/lib/expenses";
 import { summarizeMonth, type MonthSummary } from "@/lib/summary";
-import type { ApprovalReward } from "@/lib/expenses";
+import type { ApprovalReward, ReimbursementTotal } from "@/lib/expenses";
 import type { ConfirmedMonth, ConfirmedRewardRow, Member, ShiftDay } from "@/lib/types";
 
 export function monthHasEnded(
@@ -34,11 +34,15 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
     potentialPay: month.potentialPay,
     // 承認報酬は確定の記録に残す（稼働日の承認ボタンを押した人に1件3,000円）。
     approverRewards: normalizeApprovalRewards(month.approverRewards),
+    // 立替経費も確定の記録に残す。記録が無い旧データは undefined のままにして、
+    // 給与CSVでは現在の一覧から出すフォールバックに回す。
+    reimbursements: normalizeReimbursements(month.reimbursements),
     // 旧データに口座情報が残っていても、ここで落とす。口座情報はアプリでは管理しない。
     rows: month.rows.map((row) => ({
       memberId: row.memberId,
       room: row.room,
-      name: row.name,
+      // 舩本さんの名前は、確定の記録に残った「船本」からも直す。
+      name: row.memberId === "funamoto" && row.name === "船本" ? "舩本" : row.name,
       count: row.count,
       afternoonCount: row.afternoonCount ?? 0,
       afternoonBonus: row.afternoonBonus ?? 0,
@@ -49,6 +53,28 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
   }));
 }
 
+function normalizeReimbursements(
+  value: unknown,
+): ReimbursementTotal[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const result: ReimbursementTotal[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Partial<ReimbursementTotal>;
+    if (
+      typeof record.memberId !== "string" ||
+      !record.memberId ||
+      typeof record.amount !== "number" ||
+      !Number.isFinite(record.amount) ||
+      record.amount < 0
+    ) {
+      continue;
+    }
+    result.push({ memberId: record.memberId, amount: record.amount });
+  }
+  return result;
+}
+
 export function buildConfirmedMonth(
   year: number,
   month: number,
@@ -56,6 +82,7 @@ export function buildConfirmedMonth(
   days: ShiftDay[],
   members: Member[],
   approverRewards: ApprovalReward[] = [],
+  reimbursements: ReimbursementTotal[] = [],
 ): ConfirmedMonth {
   const summary = summarizeMonth(days, null, members, approverRewards);
   const rows = members.map((member) => {
@@ -83,6 +110,7 @@ export function buildConfirmedMonth(
     confirmedPay: summary.confirmedPay,
     potentialPay: summary.potentialPay,
     approverRewards: summary.approverRewards,
+    reimbursements,
   };
 }
 
