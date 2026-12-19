@@ -16,7 +16,7 @@ export const DEFAULT_ROSTER: MemberProfile[] = [
   {
     id: "funamoto",
     room: "309",
-    name: "船本",
+    name: "舩本",
     email: "",
     systemAdmin: false,
     deputySystemAdmin: false,
@@ -123,11 +123,15 @@ export function normalizeRoster(value: unknown): MemberProfile[] {
     const isMatsuura =
       entry.id === "matsuura" ||
       (entry.name.trim() === "松谷" && entry.room.trim() === "505");
+    // 舩本さんの名前は、保存済みの「船本」から直す（id は変えないので担当は引き継がれる）。
+    const savedName = entry.name.trim();
+    const name =
+      entry.id === "funamoto" && savedName === "船本" ? "舩本" : savedName.slice(0, 20);
     const fallback = DEFAULT_ROSTER.find((item) => item.id === entry.id);
     roster.push({
       id: entry.id.trim(),
       room: isMatsuura ? "502" : entry.room.trim().slice(0, 10),
-      name: entry.name.trim().slice(0, 20),
+      name,
       email: normalizeEmail(entry.email),
       systemAdmin: fallback?.systemAdmin ?? false,
       deputySystemAdmin: typeof entry.deputySystemAdmin === "boolean" ? entry.deputySystemAdmin : false,

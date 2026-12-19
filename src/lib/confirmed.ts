@@ -41,7 +41,8 @@ export function normalizeConfirmedMonths(value: unknown): ConfirmedMonth[] {
     rows: month.rows.map((row) => ({
       memberId: row.memberId,
       room: row.room,
-      name: row.name,
+      // 舩本さんの名前は、確定の記録に残った「船本」からも直す。
+      name: row.memberId === "funamoto" && row.name === "船本" ? "舩本" : row.name,
       count: row.count,
       afternoonCount: row.afternoonCount ?? 0,
       afternoonBonus: row.afternoonBonus ?? 0,
