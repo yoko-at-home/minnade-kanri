@@ -1,4 +1,9 @@
-import type { ApprovalReward, Expense, MonthlyApproval } from "@/lib/expenses";
+import type {
+  ApprovalReward,
+  Expense,
+  MonthlyApproval,
+  ReimbursementTotal,
+} from "@/lib/expenses";
 
 export type { ApprovalReward, Expense, ExpenseStatus, MonthlyApproval } from "@/lib/expenses";
 
@@ -90,6 +95,12 @@ export type ConfirmedMonth = {
   potentialPay: number;
   /** 確定した時点の承認報酬（稼働日の承認ボタンを押した人に1件3,000円）。 */
   approverRewards: ApprovalReward[];
+  /**
+   * 確定した時点の立替経費（承認済み・精算済みを申請者ごとに合計したもの）。
+   * 給与CSVの立替経費・支払い合計はここから出す。
+   * この記録が無い旧データは、現在の一覧から出す（フォールバック）。
+   */
+  reimbursements?: ReimbursementTotal[];
 };
 
 export type StoredState = {

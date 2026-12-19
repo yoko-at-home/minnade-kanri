@@ -8,7 +8,8 @@ const STORAGE_KEY = "minnade-kanri:v2";
 
 export type ShiftStore = {
   load(): StoredState | null;
-  save(state: StoredState): void;
+  /** 保存できたら true。容量超過などで保存できなければ false（画面に理由を出す）。 */
+  save(state: StoredState): boolean;
   clear(): void;
 };
 
@@ -33,10 +34,12 @@ export const localShiftStore: ShiftStore = {
   save(state) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
     } catch (error) {
-      // 容量を超えたとき（領収書の写真を入れすぎたときなど）は、画面を落とさず警告だけにする。
-      // 申請時の容量チェックが先に防ぐのが本筋で、ここは最後の砦。
+      // 容量を超えたとき（領収書の写真を入れすぎたときなど）は、成功したように見せない。
+      // 呼び出し側が画面に理由を出す。申請時の容量チェックが先に防ぐのが本筋で、ここは最後の砦。
       console.warn("保存できませんでした。容量を超えている可能性があります。", error);
+      return false;
     }
   },
   clear() {
